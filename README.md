@@ -36,12 +36,26 @@ Archon decklists, and full-field meta.
 
 ## Connect your assistant
 
-Use the publicly available MCP `https://mcp.krcg.org/mcp`.
+Use the publicly available MCP `https://mcp.krcg.org/mcp` — all public tools work immediately without an account or sign-in.
 Check your LLM documentation on how to add *Connectors* or *MCP* tools.
 
-- Claude: `Customize > Connectors > Add > Add custom connector`
+- Claude (Web, Desktop, Mobile): `Customize > Connectors > Add > Add custom connector`
+- ChatGPT: Apps / Connectors (or Plugins) > `Add custom MCP server`
+- Gemini: `Settings > Connected Apps > Custom apps` (invoke with `@Primogen`)
 - Claude Code: `claude mcp add --transport http primogen https://mcp.krcg.org/mcp`
-- Gemini: `Settings > Connected Apps > Custom apps`
+- `mcp.json` (Cursor, VS Code, Antigravity):
+
+```json
+{
+  "mcpServers": {
+    "primogen": {
+      "url": "https://mcp.krcg.org/mcp"
+    }
+  }
+}
+```
+
+**VEKN Member sign-in (optional):** Archon OAuth is advertised on `https://mcp.krcg.org/mcp` to unlock Archon tournaments, standings, ratings, member histories, published Archon decklists, leagues, and full-field meta. If your client only starts OAuth on an initial `401`, use `https://mcp.krcg.org/mcp/member` instead. Your Archon account must have a linked VEKN ID on [archon.vekn.net](https://archon.vekn.net).
 
 ## Run it locally
 

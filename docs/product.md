@@ -116,7 +116,7 @@ table.
 
 ## Connecting
 
-- **One endpoint**, `mcp.krcg.org/mcp` (described by `/.well-known/mcp.json` and `/icon.svg`, with CORS exposing `WWW-Authenticate` and `Mcp-Session-Id`). It offers the Archon login (OAuth 2.1
+- **One endpoint**, `mcp.krcg.org/mcp` (described by `/.well-known/mcp.json` and `/icon.svg`, with CORS exposing `WWW-Authenticate` and `Mcp-Session-Id`). Browser `GET` requests (`Accept: text/html` without `text/event-stream`) to `/mcp` and `/mcp/member` redirect (`303`) to `/#connect`; non-HTML `GET` requests reach the MCP handler (`405` on `/mcp`, `401` on `/mcp/member`). It offers the Archon login (OAuth 2.1
   protected-resource and authorization-server metadata with RFC 8707 `resource` binding, dynamic client
   registration, and PKCE authorize/callback/token bridging to Archon) when the
   user adds the server and never requires it: without a bearer token every
@@ -138,9 +138,8 @@ table.
   file the first time a tool needs it: `vtes_rulings_archive`, or
   `vtes_rules_case` given a single card or two cards no ruling names
   together. They register every tool and hold no Archon data: `vtes_events` tournament queries answer from public TWDA winners, while Archon-only data in `vtes_events` or `vtes_deck` points to `mcp.krcg.org/mcp`.
-- **`mcp.krcg.org`** is the front door of the whole KRCG stack for
-  developers and their agents: its root and `/llms.txt` serve one catalog
-  in the [llms.txt](https://llmstxt.org) format, `knowledge/llms.txt`,
+- **`mcp.krcg.org`** is the front door of Primogen for humans and of the whole KRCG stack for
+  developers and their agents: `GET /` serves a self-contained HTML landing page by default and `knowledge/llms.txt` when `Accept` prefers `text/markdown` or `text/plain` (`Vary: Accept`), while `/llms.txt` always serves `knowledge/llms.txt` in the [llms.txt](https://llmstxt.org) format,
   authored here: each public service of the stack and its source
   repository in a line or two, linking its own live specification, which
   settles the detail. Every link is checked at each

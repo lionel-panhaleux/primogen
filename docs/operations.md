@@ -152,8 +152,8 @@ Go, jq, node, sops and uv come from mise: `mise install` in the checkout reads
   bundle and the archive are downloaded from, `-sites` where the
   deckbuilders' APIs are read, each under its host, for the tests).
 - `primogen serve` is the hosted server: the tools over Streamable HTTP at
-  `/mcp` (and `/mcp/member`, stateless, JSON responses, request cancellation propagated, CORS with `WWW-Authenticate` exposed), the MCP server card at `/.well-known/mcp.json`, the SVG icon at `/icon.svg`, the published bundle, the catalog of
-  the KRCG stack at `/` and `/llms.txt`, and the status page at `/status`,
+  `/mcp` (and `/mcp/member`, stateless, JSON responses, request cancellation propagated, CORS with `WWW-Authenticate` exposed; browser `GET` requests with `Accept: text/html` and without `text/event-stream` redirect `303` to `/#connect`), the MCP server card at `/.well-known/mcp.json`, the SVG and PNG icons at `/icon.svg` and `/icon.png`, the published bundle, the human landing page at `/` (returning `knowledge/llms.txt` when `Accept` prefers `text/markdown` or `text/plain`, with `Vary: Accept`), the catalog of
+  the KRCG stack at `/llms.txt`, and the status page at `/status`,
   refreshed as "Data refresh" says, keeping current the file given
   with `-bundle`. With `-github-app` (the App's client ID) and `-github-key`
   (its PEM file), it files `vtes_feedback`'s reports; without, the tool

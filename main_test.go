@@ -1387,8 +1387,46 @@ func TestServe(t *testing.T) {
 	expect("status page", get("/status"), "Data: cards of static.krcg.org 2026-11-01 00:00 UTC", "Last refresh",
 		"TWDA decks since 2021-07-01, not in the archetype labels (knowledge/classification.json), match no archetype nor proposal", `13020 "Louvre Heist!" (2026-06-17, closest Weenie Toreador at 0.28)`,
 		"library cards the TWDA decks since 2021-07-01 play have no module tag (knowledge/guide/module-tags.json); the 50 most played, with their decks: ")
-	for _, path := range []string{"/", "/llms.txt"} {
-		expect("catalog", get(path), "# KRCG\n", "(https://mcp.krcg.org/mcp)", "(https://static.krcg.org/data/vtes.json)")
+	expect("catalog /llms.txt", get("/llms.txt"), "# KRCG\n", "(https://mcp.krcg.org/mcp)", "(https://mcp.krcg.org/mcp/member)", "(https://static.krcg.org/data/vtes.json)")
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	getWithAccept := func(path, accept string) (*http.Response, string) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, hosted.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		resp, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp, string(body)
+	}
+	for _, accept := range []string{"", "*/*", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "text/html, text/plain;q=0.9"} {
+		resp, body := getWithAccept("/", accept)
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") || resp.Header.Get("Vary") != "Accept" {
+			t.Errorf("GET / (Accept=%q): status=%d ct=%q vary=%q", accept, resp.StatusCode, resp.Header.Get("Content-Type"), resp.Header.Get("Vary"))
+		}
+		expect("landing page", body, "<!DOCTYPE html>", "/icon.svg", "/icon.png", `property="og:image"`, `property="og:description"`, `id="connect"`, "https://mcp.krcg.org/mcp", "https://mcp.krcg.org/mcp/member", "Freak Drive", "/llms.txt", "/status", "Paradox Interactive")
+	}
+	for _, accept := range []string{"text/markdown", "text/plain", "text/markdown, text/plain;q=0.9, */*;q=0.1", "text/markdown;q=1.0, text/html;q=0.5"} {
+		resp, body := getWithAccept("/", accept)
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/plain") || resp.Header.Get("Vary") != "Accept" {
+			t.Errorf("GET / (Accept=%q): status=%d ct=%q vary=%q", accept, resp.StatusCode, resp.Header.Get("Content-Type"), resp.Header.Get("Vary"))
+		}
+		expect("catalog via Accept", body, "# KRCG\n", "(https://mcp.krcg.org/mcp)", "(https://static.krcg.org/data/vtes.json)")
+	}
+	if resp, _ := getWithAccept("/mcp", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/#connect" {
+		t.Errorf("browser GET /mcp: status=%d location=%q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	for _, accept := range []string{"", "text/event-stream", "text/html, text/event-stream", "application/json"} {
+		if resp, _ := getWithAccept("/mcp", accept); resp.StatusCode != http.StatusMethodNotAllowed {
+			t.Errorf("non-HTML GET /mcp (Accept=%q): status=%d, want 405", accept, resp.StatusCode)
+		}
 	}
 	r.refresh(ctx, r.fetched)
 	if status := get("/status"); strings.Contains(status, "does not answer") {
@@ -1756,6 +1794,18 @@ func TestMCPSurface(t *testing.T) {
 		iconResp.Header.Get("Cache-Control") != "public, max-age=86400" ||
 		!strings.Contains(string(iconBody), "<svg") {
 		t.Fatalf("unexpected /icon.svg: status=%d ct=%q cc=%q", iconResp.StatusCode, iconResp.Header.Get("Content-Type"), iconResp.Header.Get("Cache-Control"))
+	}
+	pngResp, err := http.Get(hosted.URL + "/icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pngBody, _ := io.ReadAll(pngResp.Body)
+	pngResp.Body.Close()
+	if pngResp.StatusCode != http.StatusOK ||
+		pngResp.Header.Get("Content-Type") != "image/png" ||
+		pngResp.Header.Get("Cache-Control") != "public, max-age=86400" ||
+		!bytes.HasPrefix(pngBody, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("unexpected /icon.png: status=%d ct=%q cc=%q len=%d", pngResp.StatusCode, pngResp.Header.Get("Content-Type"), pngResp.Header.Get("Cache-Control"), len(pngBody))
 	}
 	cardResp, err := http.Get(hosted.URL + "/.well-known/mcp.json")
 	if err != nil {

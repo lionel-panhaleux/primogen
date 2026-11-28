@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Primogen — VTES Councilor MCP Server</title>
+  <meta name="description" content="A Vampire: The Eternal Struggle (VTES) councilor for any AI assistant: verbatim card texts, official rulings with archive links, computed deck analysis, and tournament meta.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mcp.krcg.org/">
+  <meta property="og:site_name" content="Primogen">
+  <meta property="og:title" content="Primogen — VTES Councilor MCP Server">
+  <meta property="og:description" content="A Vampire: The Eternal Struggle (VTES) councilor for any AI assistant: verbatim card texts, official rulings with archive links, computed deck analysis, and tournament meta.">
+  <meta property="og:image" content="https://mcp.krcg.org/icon.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta property="og:image:alt" content="Primogen emblem">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Primogen — VTES Councilor MCP Server">
+  <meta name="twitter:description" content="A Vampire: The Eternal Struggle (VTES) councilor for any AI assistant: verbatim card texts, official rulings with archive links, computed deck analysis, and tournament meta.">
+  <meta name="twitter:image" content="https://mcp.krcg.org/icon.png">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="icon" type="image/png" sizes="512x512" href="/icon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <style>
+    :root {
+      color-scheme: dark light;
+      --bg: #0B0C0F;
+      --bg-elev: #111216;
+      --surface: #181A22;
+      --border: #262932;
+      --border-strong: #353946;
+      --ink: #EAE5DC;
+      --muted: #9AA0AE;
+      --accent: #C41E2A;
+      --accent-hover: #D92B38;
+      --accent-ink: #FAF8F5;
+      --code-bg: #111216;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #F3EFE7;
+        --bg-elev: #EBE5DA;
+        --surface: #FAF8F4;
+        --border: #D8D2C6;
+        --border-strong: #BEB6A6;
+        --ink: #18181B;
+        --muted: #52525B;
+        --accent: #B01924;
+        --accent-hover: #C41E2A;
+        --accent-ink: #FAF8F5;
+        --code-bg: #ECE7DD;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--ink);
+      text-decoration-color: var(--border-strong);
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      color: var(--accent);
+      text-decoration-color: var(--accent);
+    }
+
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    header.hero {
+      padding: 56px 0 40px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    .brand img {
+      width: 56px;
+      height: 56px;
+      flex: 0 0 auto;
+      display: block;
+    }
+
+    .brand-eyebrow {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 2px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 4vw, 2.75rem);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      margin: 0;
+      max-width: 68ch;
+      font-size: 1.075rem;
+      color: var(--muted);
+    }
+
+    .subtitle strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    main section {
+      padding: 40px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-eyebrow {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 6px;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.45rem;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      line-height: 1.3;
+    }
+
+    .lead {
+      margin: 0 0 20px;
+      color: var(--muted);
+    }
+
+    .endpoint-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 6px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+    }
+
+    .endpoint-url {
+      font-size: 1rem;
+      font-weight: 600;
+      word-break: break-all;
+      color: var(--ink);
+    }
+
+    .endpoint-note {
+      margin: 0 0 24px;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .copy-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elev);
+      color: var(--ink);
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .copy-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .copy-btn.primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+      color: var(--accent-ink);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    .card p code {
+      color: var(--ink);
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.86em;
+    }
+
+    .code-wrap {
+      position: relative;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 11px 72px 11px 13px;
+      overflow-x: auto;
+    }
+
+    .code-wrap pre {
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+
+    .code-wrap .copy-btn {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      padding: 3px 9px;
+      font-size: 0.78rem;
+    }
+
+    .compare-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 20px;
+    }
+
+    .compare-card.member {
+      border-top: 2px solid var(--accent);
+    }
+
+    .compare-card h3 {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      font-size: 1.05rem;
+    }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      padding: 2px 6px;
+      white-space: nowrap;
+    }
+
+    .compare-card.member .tag {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .compare-card ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    .compare-card li {
+      margin-bottom: 8px;
+    }
+
+    .compare-card li:last-child {
+      margin-bottom: 0;
+    }
+
+    .compare-card li strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .archon-note {
+      margin-top: 16px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 16px;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .archon-note p {
+      margin: 0 0 10px;
+    }
+
+    .archon-note p:last-child {
+      margin-bottom: 0;
+    }
+
+    .inline-endpoint {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 3px 6px 3px 9px;
+      vertical-align: middle;
+    }
+
+    .inline-endpoint code {
+      font-size: 0.88rem;
+      color: var(--ink);
+    }
+
+    .inline-endpoint .copy-btn {
+      padding: 2px 8px;
+      font-size: 0.76rem;
+    }
+
+    .questions {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .questions li {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 2px solid var(--accent);
+      border-radius: 6px;
+      padding: 13px 16px;
+      font-size: 0.98rem;
+      color: var(--ink);
+    }
+
+    footer {
+      padding: 32px 0 48px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin: 0 0 14px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .dark-pack {
+      margin: 0;
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 720px) {
+      header.hero {
+        padding: 36px 0 28px;
+      }
+
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .endpoint-box {
+        flex-direction: column;
+        align-items: stretch;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="brand">
+        <img src="/icon.svg" alt="Primogen emblem" width="56" height="56">
+        <div>
+          <p class="brand-eyebrow">KRCG · MCP Server</p>
+          <h1>Primogen</h1>
+        </div>
+      </div>
+      <p class="subtitle">
+        A <strong>Vampire: The Eternal Struggle (VTES)</strong> councilor for any AI assistant:
+        verbatim card texts, official rulings with archive links, computed deck analysis, and tournament meta.
+        No LLM runs on the server &mdash; Primogen returns the evidence and your assistant writes the answer.
+      </p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="connect">
+      <p class="section-eyebrow">Connect</p>
+      <h2>Add Primogen to your assistant</h2>
+      <div class="endpoint-box">
+        <code class="endpoint-url">https://mcp.krcg.org/mcp</code>
+        <button class="copy-btn primary" type="button" data-copy="https://mcp.krcg.org/mcp">Copy URL</button>
+      </div>
+      <p class="endpoint-note">Works immediately &mdash; no account or sign-in needed. Streamable HTTP MCP endpoint.</p>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Claude (Web, Desktop, Mobile)</h3>
+          <p>Open <code>Customize &rarr; Connectors &rarr; Add &rarr; Add custom connector</code> and paste <code>https://mcp.krcg.org/mcp</code>.</p>
+        </div>
+
+        <div class="card">
+          <h3>ChatGPT</h3>
+          <p>Open Apps / Connectors (or Plugins), choose <code>Add custom MCP server</code>, and paste <code>https://mcp.krcg.org/mcp</code>.</p>
+        </div>
+
+        <div class="card">
+          <h3>Gemini</h3>
+          <p>Open <code>Settings &rarr; Connected Apps &rarr; Custom apps</code>, add <code>https://mcp.krcg.org/mcp</code>, and invoke it with <code>@Primogen</code>.</p>
+        </div>
+
+        <div class="card">
+          <h3>Claude Code</h3>
+          <div class="code-wrap">
+            <pre><code>claude mcp add --transport http primogen https://mcp.krcg.org/mcp</code></pre>
+            <button class="copy-btn" type="button" data-copy="claude mcp add --transport http primogen https://mcp.krcg.org/mcp">Copy</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3><code>mcp.json</code> (Cursor, VS Code, Antigravity)</h3>
+          <div class="code-wrap">
+            <pre><code>{
+  "mcpServers": {
+    "primogen": {
+      "url": "https://mcp.krcg.org/mcp"
+    }
+  }
+}</code></pre>
+            <button class="copy-btn" type="button" data-copy='{"mcpServers":{"primogen":{"url":"https://mcp.krcg.org/mcp"}}}'>Copy</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Local CLI &amp; stdio</h3>
+          <p>Requires Go 1.27 or later. Downloads the published bundle automatically.</p>
+          <div class="code-wrap">
+            <pre><code>go install github.com/lionel-panhaleux/primogen@latest
+primogen query cards "Freak Drive"
+claude mcp add primogen -- primogen stdio</code></pre>
+            <button class="copy-btn" type="button" data-copy='go install github.com/lionel-panhaleux/primogen@latest
+primogen query cards "Freak Drive"
+claude mcp add primogen -- primogen stdio'>Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="access">
+      <p class="section-eyebrow">Access</p>
+      <h2>Public by default, VEKN Archon optional</h2>
+      <p class="lead">Every core rules, card, deck, and TWDA meta tool is public. Signing in with a VEKN Archon account unlocks members-only tournament and rating data.</p>
+
+      <div class="grid">
+        <div class="compare-card">
+          <h3>Public tools <span class="tag">No sign-in</span></h3>
+          <ul>
+            <li><strong>Cards &amp; rulings:</strong> verbatim card texts, requirements, legality, history of changes, and official rulings with archive links.</li>
+            <li><strong>Rules evidence:</strong> rulebook, advanced rules, tournament rules, judges&rsquo; guide, and full rulings archive search with sitting rules director standing.</li>
+            <li><strong>Deck &amp; card analysis:</strong> decklist and draft validation (text, TWDA, VDB, VTES Decks, Amaranth), module odds, combat posture, budgets, staples, relatives, and card slot competitors.</li>
+            <li><strong>TWDA meta &amp; events:</strong> winning-deck archetype shares and trends, finished TWDA winning-deck events, public community links, strategy guide, game-term translations, and feedback reporting.</li>
+          </ul>
+        </div>
+
+        <div class="compare-card member">
+          <h3>VEKN Member sign-in <span class="tag">Archon OAuth</span></h3>
+          <ul>
+            <li><strong>Archon tournaments:</strong> planned and finished tournaments, full standings, and finals tables.</li>
+            <li><strong>Ratings &amp; rankings:</strong> player ratings and worldwide or national rankings by category.</li>
+            <li><strong>Member records &amp; decks:</strong> member histories, known wins, and published Archon decklists by VEKN ID (also readable in <code>vtes_deck</code>).</li>
+            <li><strong>Leagues &amp; full-field meta:</strong> league standings and full-field play share against win share and conversion in <code>vtes_meta</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="archon-note">
+        <p>
+          <strong>How to sign in:</strong> OAuth is advertised directly on <code>https://mcp.krcg.org/mcp</code> for clients that offer optional login.
+          If your client only starts OAuth on an initial <code>401</code> challenge, connect to
+          <span class="inline-endpoint">
+            <code>https://mcp.krcg.org/mcp/member</code>
+            <button class="copy-btn" type="button" data-copy="https://mcp.krcg.org/mcp/member">Copy</button>
+          </span>
+          instead.
+        </p>
+        <p>
+          Your <a href="https://archon.vekn.net">Archon</a> account must have a linked VEKN ID to read member-only data.
+        </p>
+      </div>
+    </section>
+
+    <section id="questions">
+      <p class="section-eyebrow">Try asking</p>
+      <h2>Starter questions</h2>
+      <ul class="questions">
+        <li>&ldquo;Can I play a Freak Drive after I played superior Kiss of Ra?&rdquo;</li>
+        <li>&ldquo;Here is my decklist, what could I improve?&rdquo;</li>
+        <li>&ldquo;What&rsquo;s the current meta?&rdquo;</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <ul class="footer-links">
+        <li><a href="https://rulings.krcg.org">rulings.krcg.org</a></li>
+        <li><a href="https://usenet.krcg.org">usenet.krcg.org</a></li>
+        <li><a href="https://static.krcg.org">static.krcg.org</a></li>
+        <li><a href="https://api.krcg.org/docs">api.krcg.org</a></li>
+        <li><a href="https://archon.vekn.net">archon.vekn.net</a></li>
+        <li><a href="https://engine.krcg.org/docs">engine.krcg.org</a></li>
+      </ul>
+      <ul class="footer-links">
+        <li><a href="/llms.txt">/llms.txt</a></li>
+        <li><a href="/status">/status</a></li>
+        <li><a href="https://github.com/lionel-panhaleux/primogen">GitHub</a></li>
+        <li><a href="https://github.com/lionel-panhaleux/primogen/blob/main/LICENSE">MIT License</a></li>
+      </ul>
+      <p class="dark-pack">
+        Portions of the materials are the copyrights and trademarks of Paradox Interactive AB, and are used with permission.
+        All rights reserved. For more information please visit <a href="https://www.paradoxinteractive.com">paradoxinteractive.com</a> / <a href="http://www.white-wolf.com">white-wolf.com</a>.
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    document.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-copy]");
+      if (!btn || !navigator.clipboard) return;
+      if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+      navigator.clipboard.writeText(btn.getAttribute("data-copy")).then(function () {
+        clearTimeout(btn._copyTimer);
+        btn.textContent = "Copied";
+        btn._copyTimer = setTimeout(function () { btn.textContent = btn.dataset.label; }, 1600);
+      });
+    });
+  </script>
+</body>
+</html>

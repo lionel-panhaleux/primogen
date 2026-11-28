@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -296,6 +298,12 @@ func (r *refresher) fileWith(g *githubApp) {
 	}
 }
 
+//go:embed landing.html
+var landingHTML []byte
+
+//go:embed icon.png
+var iconPNG []byte
+
 const iconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <rect x="3" y="3" width="58" height="58" rx="12" fill="#111216" stroke="#262932" stroke-width="1.5"/>
   <path fill-rule="evenodd" clip-rule="evenodd" d="M16.8 10.2H36.4C46.0 10.2 51.8 16.2 51.8 25.5C51.8 34.8 46.0 40.8 36.4 40.8H26.6L23.6 57.5L20.6 40.8H16.4L20.6 36.4V14.6L16.8 10.2ZM26.2 15.4V35.6H35.8C42.2 35.6 46.2 31.8 46.2 25.5C46.2 19.2 42.2 15.4 35.8 15.4H26.2Z" fill="#EAE5DC"/>
@@ -327,6 +335,47 @@ func getOnly(h http.HandlerFunc) http.Handler {
 	})
 }
 
+func browserRedirect(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			accept := r.Header.Get("Accept")
+			if acceptQ(accept, "text/html") > 0 && acceptQ(accept, "text/event-stream") == 0 {
+				http.Redirect(w, r, "/#connect", http.StatusSeeOther)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func acceptQ(header, target string) float64 {
+	best := 0.0
+	for part := range strings.SplitSeq(header, ",") {
+		media, params, _ := strings.Cut(part, ";")
+		if !strings.EqualFold(strings.TrimSpace(media), target) {
+			continue
+		}
+		q := 1.0
+		for p := range strings.SplitSeq(params, ";") {
+			k, v, ok := strings.Cut(p, "=")
+			if ok && strings.EqualFold(strings.TrimSpace(k), "q") {
+				if parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+					q = parsed
+				}
+			}
+		}
+		if q > best {
+			best = q
+		}
+	}
+	return best
+}
+
+func wantsCatalog(accept string) bool {
+	textQ := max(acceptQ(accept, "text/markdown"), acceptQ(accept, "text/plain"))
+	return textQ > 0 && textQ > acceptQ(accept, "text/html")
+}
+
 func (r *refresher) handler() http.Handler {
 	s := tools.NewServer(r.live)
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
@@ -340,26 +389,43 @@ func (r *refresher) handler() http.Handler {
 	if r.archon != nil {
 		r.archon.registerRoutes(mux)
 		root, member := r.archon.wrapMCP(mcpHandler)
-		mux.Handle("/mcp", withCORS(root))
-		mux.Handle("/mcp/member", withCORS(member))
+		mux.Handle("/mcp", withCORS(browserRedirect(root)))
+		mux.Handle("/mcp/member", withCORS(browserRedirect(member)))
 	} else {
-		mux.Handle("/mcp", withCORS(mcpHandler))
+		mux.Handle("/mcp", withCORS(browserRedirect(mcpHandler)))
 	}
 	mux.Handle("/.well-known/mcp.json", withCORS(getOnly(r.serverCard)))
 	mux.Handle("/icon.svg", withCORS(getOnly(r.icon)))
+	mux.Handle("/icon.png", withCORS(getOnly(r.iconPNG)))
 	mux.HandleFunc("GET /bundle.json.gz", func(w http.ResponseWriter, req *http.Request) {
 		http.ServeFile(w, req, r.path)
 	})
-	mux.HandleFunc("GET /{$}", r.catalog)
+	mux.HandleFunc("GET /{$}", r.home)
 	mux.HandleFunc("GET /llms.txt", r.catalog)
 	mux.HandleFunc("GET /status", r.status)
 	return mux
+}
+
+func (r *refresher) home(w http.ResponseWriter, req *http.Request) {
+	w.Header().Set("Vary", "Accept")
+	if wantsCatalog(req.Header.Get("Accept")) {
+		r.catalog(w, req)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(landingHTML)
 }
 
 func (r *refresher) icon(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Write([]byte(iconSVG))
+}
+
+func (r *refresher) iconPNG(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write(iconPNG)
 }
 
 func (r *refresher) serverCard(w http.ResponseWriter, req *http.Request) {

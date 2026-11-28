@@ -348,6 +348,34 @@ func TestArchonLoginAndExport(t *testing.T) {
 	expect401("/mcp/member", "")
 	expect401("/mcp", "Bearer not-a-valid-token")
 
+	noRedirectClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for _, p := range []string{"/mcp", "/mcp/member"} {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, hosted.URL+p, nil)
+		req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+		resp, err := noRedirectClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/#connect" {
+			t.Errorf("browser GET %s: status=%d location=%q", p, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+	for _, accept := range []string{"", "text/event-stream", "text/html, text/event-stream"} {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, hosted.URL+"/mcp/member", nil)
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		resp, err := noRedirectClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(resp.Header.Get("WWW-Authenticate"), "resource_metadata=") {
+			t.Errorf("non-HTML GET /mcp/member (Accept=%q): status=%d WWW-Authenticate=%q", accept, resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
+		}
+	}
+
 	browserFlow := func(authMethod string) (*auth.AuthorizationCodeHandler, error) {
 		noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		return auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
