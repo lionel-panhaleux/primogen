@@ -188,7 +188,7 @@ own renderer at that commit, which every link of theirs and of the
 advanced rules to them is checked against, the archive cut to
 its ids, titles and URLs with the text of the posts the rulings and the advanced
 rules cite, of the threads the calibration corpus's `settled-by`
-names and of four threads the tests name), with `knowledge/` as it stands, then query it as a user does,
+names and of five threads the tests name), with `knowledge/` as it stands, then query it as a user does,
 and run the evidence tests ([product.md](product.md) "Evaluation") on it,
 with zero-vtes's `rules-qa` and rulings ledger pinned beside them. They
 also run the hosted server through its refreshes against that server (the

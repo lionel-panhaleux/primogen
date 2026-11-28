@@ -210,6 +210,14 @@ func TestQueryCards(t *testing.T) {
 			"Answer from these texts and rulings, never from memory; for a rules question, quote them and cite their links.",
 			"Data: cards of static.krcg.org ",
 		}, not: []string{"Printings:"}},
+		{args: []string{"cards", "Foreshadowing Destruction", "Trap", "Conquer the Beast", "Political Flux"}, want: []string{
+			"ANK 20191024: https://usenet.krcg.org/t/vekn-78044/#97541",
+			"ANK 20191025-2: https://usenet.krcg.org/t/vekn-78044/#97574",
+			"LSJ 19981130: https://usenet.krcg.org/t/6iew9bqYFVY/#m5",
+			"LSJ 20040618: https://usenet.krcg.org/t/p-Xf1uFNdPE/#m40",
+			"LSJ 20010612: https://usenet.krcg.org/t/z_kvG6T-DTQ/#m1",
+			"LSJ 20100116: https://usenet.krcg.org/t/w6jOOcMIUbM/#m1",
+		}},
 		{args: []string{"cards", "Lord of Serenity"}, want: []string{
 			"- 2018-07-19, RTR 20180719 (https://www.blackchantry.com/2018/07/18/rules-team-rulings-rtr-19-07-2018/): Gaining blood is now optional.\n",
 		}},
@@ -980,25 +988,23 @@ func TestQueryRules(t *testing.T) {
 			"# Procedure: a rules answer",
 			"rules of archon-vibe 4bb83ba",
 		}},
-		// a rules director's post naming two cards no ruling names together, the archive fetched at the first call;
-		// a reply naming them in the question it answers, which it quotes; four of a thread at most
+		// curated rulings on Foreshadowing Destruction cite vekn-78044/#97541 and #97574 (excluded from uncited posts);
+		// remaining uncited rules director posts naming both cards are fetched from the archive
 		{args: []string{"case", "If you use Foreshadowing Destruction and your prey is over ten, can you add a Conditioning ?"}, want: []string{
+			"[PIB 20110817] [RTR 20191031] [ANK 20191024] [ANK 20191025-2]",
+			"Original post: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-24, \"About bleed modifiers\", https://usenet.krcg.org/t/vekn-78044/#97541",
+			"Original post: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-25, \"About bleed modifiers\", https://usenet.krcg.org/t/vekn-78044/#97574",
 			"# The rules directors' posts on these cards",
-			"Post naming Foreshadowing Destruction and Conditioning: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-24, \"About bleed modifiers\", https://usenet.krcg.org/t/vekn-78044/#m3\n",
+			"Post naming Foreshadowing Destruction and Conditioning: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-23, \"About bleed modifiers\", https://usenet.krcg.org/t/vekn-78044/#m0\n",
 			"Reply to a question it quotes naming Foreshadowing Destruction and Conditioning: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-25, \"About bleed modifiers\", https://usenet.krcg.org/t/vekn-78044/#m12\n| > ",
-			"- No ruling names Foreshadowing Destruction and Conditioning together. 6 posts by the rules director then sitting name them within a few sentences or answer a question that does, 5 of them above.\n",
-		}, not: []string{"https://usenet.krcg.org/t/vekn-78044/#m13\n"}},
-		// a card asked about alone, no ruling filed under it: the rules director's replies whose own words name nothing,
-		// found by the question they answer, the post before it or the lines it quotes
+			"- No ruling names Foreshadowing Destruction and Conditioning together. 4 posts by the rules director then sitting name them within a few sentences or answer a question that does: all above.\n",
+		}, not: []string{"https://usenet.krcg.org/t/vekn-78044/#m3\n", "https://usenet.krcg.org/t/vekn-78044/#m13\n"}},
+		// Political Flux's curated ruling cites both LSJ threads, so no uncited director posts remain
 		{args: []string{"case", "Political Flux is in play and a vote ousts two Methuselahs at once: who gains the pool?"}, want: []string{
-			"Reply, after the post before it in its thread, by Damnans, https://usenet.krcg.org/t/z_kvG6T-DTQ/#m0, which it does not quote, naming Political Flux: " +
-				"L. Scott Johnson, the sitting rules director, 2001-06-12, \"[LSJ] Political Flux\", https://usenet.krcg.org/t/z_kvG6T-DTQ/#m1\n" +
-				"| > What happens in a 5 player game (A, B, C, D, E) when there is a\n| > Political Flux in play",
-			"| Both, yes.\n",
-			"Reply to a question it quotes naming Political Flux: L. Scott Johnson, the sitting rules director, 2010-01-16, \"(LSJ) Political Flux vs Simultaneous Ousting\", https://usenet.krcg.org/t/w6jOOcMIUbM/#m1\n",
-			"| A. B would get 1 as well, had xe not been ousted.\n",
-			"- No ruling of the rulings database is filed under Political Flux.\n",
-			"- 2 posts by the rules director then sitting name Political Flux or answer a question naming it: all above.\n",
+			"In case of simultaneous ousts, all beneficiaries get the alternate amount. [LSJ 20100116] [LSJ 20010612]",
+			"Original post: L. Scott Johnson, the sitting rules director, 2010-01-16, \"(LSJ) Political Flux vs Simultaneous Ousting\", https://usenet.krcg.org/t/w6jOOcMIUbM/#m1",
+			"Original post: L. Scott Johnson, the sitting rules director, 2001-06-12, \"[LSJ] Political Flux\", https://usenet.krcg.org/t/z_kvG6T-DTQ/#m1",
+			"- No post by the rules director then sitting names Political Flux, or answers a question naming it",
 		}},
 		{args: []string{"-directors", "archive", `"Political Flux"`}, want: []string{
 			"0 posts hold [\"political flux\"] as words of their own, and 3 rules directors' replies hold them only with their thread's title or the question they answer",
@@ -1482,11 +1488,6 @@ func TestAudit(t *testing.T) {
 		"### Villein (",
 		"### Conditioning (",
 		"### Foreshadowing Destruction (",
-		"### Political Flux (1 TWDA decks, 2 uncited posts)",
-		"Existing rulings on Political Flux: none.",
-		"Link: https://usenet.krcg.org/t/z_kvG6T-DTQ/#m1",
-		"Link: https://usenet.krcg.org/t/w6jOOcMIUbM/#m1",
-		"| Both, yes.",
 		"Card changes after 2015-05-24 (Villein):",
 		"2018-05-11: The amount of blood you can move is now limited to 5.",
 		"## By card pair (most played in the TWDA window first)",
@@ -1498,19 +1499,20 @@ func TestAudit(t *testing.T) {
 			t.Errorf("audit report misses %q", want)
 		}
 	}
-	// Ordered by TWDA window play count: Villein > Conditioning > Foreshadowing Destruction > Political Flux.
+	// Ordered by TWDA window play count: Villein > Conditioning > Foreshadowing Destruction.
 	for _, pair := range [][2]string{
 		{"### Villein (", "### Conditioning ("},
 		{"### Conditioning (", "### Foreshadowing Destruction ("},
-		{"### Foreshadowing Destruction (", "### Political Flux ("},
 	} {
 		if strings.Index(report, pair[0]) >= strings.Index(report, pair[1]) {
 			t.Errorf("expected %q before %q in audit report", pair[0], pair[1])
 		}
 	}
-	// A post already cited by a ruling on Foreshadowing Destruction (PIB 20110817, vekn-8405/#8414) is excluded.
-	if strings.Contains(report, "https://usenet.krcg.org/t/vekn-8405/#m5") {
-		t.Error("audit report included a post already cited by a ruling on Foreshadowing Destruction")
+	// Posts already cited by a ruling (Foreshadowing Destruction's PIB 20110817, Political Flux's LSJ 20010612 and LSJ 20100116) are excluded.
+	for _, excluded := range []string{"https://usenet.krcg.org/t/vekn-8405/#m5", "### Political Flux ("} {
+		if strings.Contains(report, excluded) {
+			t.Errorf("audit report included already-cited %q", excluded)
+		}
 	}
 
 	// -twda drops cards not played in the TWDA window (Extremis Boon has 0 TWDA decks).

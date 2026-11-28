@@ -4,7 +4,7 @@ mode: rules
 answered-by: primogen 3d72039
 status: graded
 regression: yes
-settled-by: card text of Foreshadowing Destruction, Conditioning; PIB 20110817; advanced rules, Bleed amount; usenet.krcg.org/t/vekn-78044/ (Ankha, the sitting rules director, in "About bleed modifiers": +6 bleed once the bleed reaches a target under 10 pool, #m3 and #m13)
+settled-by: card text of Foreshadowing Destruction, Conditioning; PIB 20110817; ANK 20191024; ANK 20191025-2; advanced rules, Bleed amount
 ---
 
 ## Question

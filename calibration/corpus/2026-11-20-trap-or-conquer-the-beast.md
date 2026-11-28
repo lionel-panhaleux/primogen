@@ -4,7 +4,7 @@ mode: advice
 answered-by: primogen 0ac686c
 status: graded
 regression: yes
-settled-by: owner's grade; card text of Trap, Conquer the Beast, Terror Frenzy; LSJ 20040521; ANK 20200525-1; LSJ 1998-11-30 (https://usenet.krcg.org/t/6iew9bqYFVY/#m5); LSJ 2004-06-18 (https://usenet.krcg.org/t/p-Xf1uFNdPE/#m40); Trap in 36 and Conquer the Beast in 5 of the 1494 TWDA decks since 2021-07-01 (vtes_card_stats, data of 2026-11-19)
+settled-by: owner's grade; card text of Trap, Conquer the Beast, Terror Frenzy; LSJ 20040521; ANK 20200525-1; LSJ 19981130; LSJ 20040618; Trap in 36 and Conquer the Beast in 5 of the 1494 TWDA decks since 2021-07-01 (vtes_card_stats, data of 2026-11-19)
 ---
 
 ## Question

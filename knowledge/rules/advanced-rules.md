@@ -4466,7 +4466,7 @@ exemplar cards.
 
 [^1-13-3]: [[PIB
     20121031]](https://usenet.krcg.org/t/vekn-39816/#m35) [[LSJ
-    20040722]](https://usenet.krcg.org/t/z3Tfg9PZVNo/#m5) [[LSJ 20010623-2]](https://usenet.krcg.org/t/65IHHAii7ms/#m6)
+    20040722]](https://usenet.krcg.org/t/z3Tfg9PZVNo/#m5) [[LSJ 20030304]](https://usenet.krcg.org/t/OxPeShSy7dY/#m9)
     [[RTR 20010711]](https://usenet.krcg.org/t/GsI1UyH54jU/#m0) [[LSJ
     20030918]](https://usenet.krcg.org/t/Lae6k2AG-1c/#m5) [[RBK
     contested-cards]](https://archon.vekn.net/help/rules#advanced-rules-contested-cards) — {Visit from the Capuchin},

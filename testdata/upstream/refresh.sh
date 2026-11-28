@@ -5,7 +5,7 @@
 # at its head with the ids archon.vekn.net gives them, zero-vtes's rules-qa and rulings ledger, and the archive cut to
 # its ids, titles and URLs, with the text of the posts the rulings and the advanced
 # rules cite, of the threads the calibration corpus's settled-by names and of
-# the four threads the tests name.
+# the five threads the tests name.
 # Needs curl, jq, node and npm (mise install).
 set -eu
 cd "$(dirname "$0")"
@@ -73,7 +73,7 @@ cited=$(
 whole=$({
 	grep -h '^settled-by:' ../../calibration/corpus/*.md | grep -oE 'usenet\.krcg\.org/t/[^/#]+/' |
 		sed -E 's|usenet\.krcg\.org/t/([^/]+)/|\1|'
-	printf '%s\n' z_kvG6T-DTQ w6jOOcMIUbM vekn-79165 M9f7z02UbzI
+	printf '%s\n' vekn-78044 z_kvG6T-DTQ w6jOOcMIUbM vekn-79165 M9f7z02UbzI
 } | jq -Rn '[inputs]')
 curl -fsS https://usenet.krcg.org/archive.json.gz | gunzip |
 	jq -c --argjson cited "$cited" --argjson whole "$whole" '{LastPost, Threads: [.Threads[] | .ThreadId as $t | ($cited[$t] // []) as $c |
