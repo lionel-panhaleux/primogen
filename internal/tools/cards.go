@@ -48,7 +48,7 @@ func addCards(s *mcp.Server, l *Live) {
 			"and the card's entries in the history of card changes. Accepts translated and misspelled names; " +
 			"an unknown name returns the closest names.",
 		InputSchema: cardsSchema,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in cardsInput) (*mcp.CallToolResult, any, error) {
 		if len(in.Names) == 0 || len(in.Names) > maxNames || slices.ContainsFunc(in.Names, func(n string) bool { return bundle.Fold(n) == "" }) {
 			return nil, nil, fmt.Errorf(`give 1 to %d non-empty card names, e.g. {"names": ["Freak Drive", "Kiss of Ra"]}; got %q`, maxNames, in.Names)

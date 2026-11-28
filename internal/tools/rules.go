@@ -204,7 +204,7 @@ func addRules(s *mcp.Server, l *Live) {
 			},
 			Required: []string{"query"},
 		},
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, any, error) {
 		q := query(in.Query, 1, nil)
 		if len(q) == 0 {
@@ -249,7 +249,7 @@ func addRules(s *mcp.Server, l *Live) {
 			},
 			Required: []string{"ids"},
 		},
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in readInput) (*mcp.CallToolResult, any, error) {
 		if len(in.IDs) == 0 || len(in.IDs) > 5 {
 			return nil, nil, fmt.Errorf(`give 1 to 5 section ids, e.g. {"ids": ["advanced:2.1.3"]}; got %q`, in.IDs)

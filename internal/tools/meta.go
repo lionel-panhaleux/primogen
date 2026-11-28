@@ -61,7 +61,7 @@ func addMeta(s *mcp.Server, l *Live) {
 			"Optional country (ISO 3166-1 alpha-2 code or country name) and continent filters narrow both TWDA winners and Archon full-field events, excluding online events. " +
 			"With an archetype: its share over time, its core cards and its representative and newest decks.",
 		InputSchema: metaSchema,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in metaInput) (*mcp.CallToolResult, any, error) {
 		d := l.p.Load()
 		if d.rel == nil {
@@ -84,6 +84,7 @@ func addMeta(s *mcp.Server, l *Live) {
 			}
 		}
 		member := MemberFrom(req) != ""
+		noVEKN := NoVEKNFrom(req)
 		var archon *Archon
 		if member {
 			archon = l.Archon()
@@ -95,12 +96,14 @@ func addMeta(s *mcp.Server, l *Live) {
 			writeArchetype(&out, d, m, archon, member, arch, months, geo, in.Detail)
 		}
 		out.WriteString("## How to answer\n\n" +
-			"Read the meta from these figures: name the window, say the TWDA decks won their events (what wins, not what is played) and give the share in no archetype. ")
+			"State the share in no archetype alongside the leading shares. ")
 		if geo.active() {
 			fmt.Fprintf(&out, "State the geographic filter (%s, online events excluded). ", geo.label())
 		}
 		if archon != nil {
 			out.WriteString("Where the full-field Archon section is present, distinguish play share and conversion across the events that published decklists beyond the winner from TWDA win share across all reported winners. ")
+		} else if !member {
+			fmt.Fprintf(&out, "When full-field play shares, conversion rates or non-winning tournament decklists would help, note what VEKN Archon sign-in adds: %s ", archonSignInHow(noVEKN))
 		}
 		out.WriteString("Call vtes_meta with an archetype for its core and its decks, vtes_deck with a deck's id for its list, vtes_card_stats for a card's play rates, " +
 			"vtes_cards for any card the answer relies on.\n\n")

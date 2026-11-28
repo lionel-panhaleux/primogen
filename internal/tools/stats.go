@@ -46,7 +46,7 @@ func addStats(s *mcp.Server, l *Live) {
 			"how many decks play it and with how many copies, the archetypes playing it most, the cards and vampires played with it, " +
 			"and its competitors: the cards of its type and timing that the decks like those playing it play, with and without it, each with its official text.",
 		InputSchema: statsSchema,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in statsInput) (*mcp.CallToolResult, any, error) {
 		if bundle.Fold(in.Card) == "" {
 			return nil, nil, fmt.Errorf(`give one card name, e.g. {"card": "Awe", "archetype": "Endless Dance"}`)
@@ -282,6 +282,10 @@ func writeStats(out *strings.Builder, d *data, c *bundle.Card, arch *bundle.Arch
 	out.WriteString("## How to answer\n\n" +
 		"Call vtes_cards for the rulings of any card the advice relies on, " +
 		"vtes_deck for a deck these figures should be read against.\n\n")
+	if p := strings.TrimSpace(d.b.CardComparison); p != "" {
+		out.WriteString(p)
+		out.WriteString("\n\n")
+	}
 	out.WriteString(strings.TrimSpace(d.b.DeckAdvice))
 	out.WriteString("\n\nAnswer from these figures and texts, never from memory of the cards. " +
 		"Where neither a text nor a ruling settles a point, search vtes_rulings_archive (the card's name, directors only) before saying it is unsettled.\n\n")

@@ -55,22 +55,19 @@ func addDeck(s *mcp.Server, l *Live) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:  "vtes_deck",
 		Title: "VTES deck",
-		Description: "Call first to analyze or improve a Vampire: The Eternal Struggle (VTES) deck or a deck idea: never read a decklist from memory " +
-			"of its cards. Takes a decklist as text, a TWDA deck id, a deck link from VDB, VTES Decks or Amaranth, or, with Archon login, a published Archon deck uid, tournament code/uid or archon.vekn.net link, or an idea's cards with draft; validates it (sizes, crypt groups, banned cards, " +
-			"legality today) and returns the computed facts: the crypt table with capacities, disciplines, titles and texts, " +
-			"which crypt cards have what each library card requires and at which level, the library by type with every card's official text, " +
-			"the library by module with each module's density, expected copies per hand and chance of an opening hand holding one, " +
-			"with together, the odds that the cards a plan needs meet in a hand, " +
-			"its answers to the field's combat defenses, the costs, its budgets, concentration and staples beside its reference decks, its track record among winning decks (rarely played cards, cards no winner plays), the nearest archetypes and tournament decks with the cards that differ, and the procedure a deck analysis and advice follow.",
+		Description: "Call first to analyze or improve a Vampire: The Eternal Struggle (VTES) deck or idea: never read a decklist from memory. " +
+			"Takes a decklist, TWDA id, VDB/VTES Decks/Amaranth link, Archon deck/tournament (with sign-in), or idea cards with draft; " +
+			"validates legality and returns crypt/library texts, requirements, modules, opening-hand and together odds, " +
+			"combat defense posture, costs and reference budgets, track record, nearest archetypes and tournament decks, and the answer procedure.",
 		InputSchema: deckSchema,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in deckInput) (*mcp.CallToolResult, any, error) {
 		text := strings.TrimSpace(in.Deck)
 		if text == "" || len(text) > maxDeckInput {
 			return nil, nil, fmt.Errorf(`give one deck of at most %d characters: a decklist as text, a TWDA id or a deck link, e.g. {"deck": "2k6munduko"}`, maxDeckInput)
 		}
 		d := l.p.Load()
-		dk, err := d.readDeck(ctx, l, text, in.Draft, MemberFrom(req))
+		dk, err := d.readDeck(ctx, l, text, in.Draft, MemberFrom(req), NoVEKNFrom(req))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -158,8 +155,8 @@ var (
 	reUUID       = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
-func (d *data) readDeck(ctx context.Context, l *Live, text string, draft bool, member string) (*deck, error) {
-	dk, err := d.readAny(ctx, l, text, draft, member)
+func (d *data) readDeck(ctx context.Context, l *Live, text string, draft bool, member string, noVEKN bool) (*deck, error) {
+	dk, err := d.readAny(ctx, l, text, draft, member, noVEKN)
 	if dk != nil && draft {
 		if dk.draft = !dk.isArchived(); !dk.draft {
 			dk.notes = append(dk.notes, "draft left aside: a tournament deck is read whole, as archived")
@@ -168,7 +165,7 @@ func (d *data) readDeck(ctx context.Context, l *Live, text string, draft bool, m
 	return dk, err
 }
 
-func (d *data) readAny(ctx context.Context, l *Live, text string, draft bool, member string) (*deck, error) {
+func (d *data) readAny(ctx context.Context, l *Live, text string, draft bool, member string, noVEKN bool) (*deck, error) {
 	if reSchemeless.MatchString(text) {
 		text = "https://" + text
 	}
@@ -181,7 +178,7 @@ func (d *data) readAny(ctx context.Context, l *Live, text string, draft bool, me
 		case "amaranth.vtes.co.nz":
 			return d.readAmaranth(ctx, l, u)
 		case "archon.vekn.net":
-			return d.readArchonURL(l, u, member)
+			return d.readArchonURL(l, u, member, noVEKN)
 		}
 		return nil, fmt.Errorf("primogen reads deck links from VDB (vdb.im), VTES Decks (vtesdecks.com), Amaranth (amaranth.vtes.co.nz) and Archon (archon.vekn.net), not %s: give the list as text, one card per line with its count", u.Host)
 	}
@@ -189,7 +186,7 @@ func (d *data) readAny(ctx context.Context, l *Live, text string, draft bool, me
 		if t := d.decks[text]; t != nil {
 			return d.fromTWDA(t), nil
 		}
-		if dk, err := d.readArchonID(l, text, member); dk != nil || err != nil {
+		if dk, err := d.readArchonID(l, text, member, noVEKN); dk != nil || err != nil {
 			return dk, err
 		}
 		return nil, fmt.Errorf("no deck of the TWDA has the id %q: give a TWDA id (e.g. 2k6munduko), a deck link, or the list as text, one card per line with its count", text)
@@ -197,28 +194,28 @@ func (d *data) readAny(ctx context.Context, l *Live, text string, draft bool, me
 	return d.readText(text, draft)
 }
 
-func (d *data) readArchonURL(l *Live, u *url.URL, member string) (*deck, error) {
+func (d *data) readArchonURL(l *Live, u *url.URL, member string, noVEKN bool) (*deck, error) {
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	id := parts[len(parts)-1]
-	dk, err := d.readArchonTarget(l.Archon(), id, member)
+	dk, err := d.readArchonTarget(l.Archon(), id, member, noVEKN)
 	if dk != nil {
 		dk.source = u.String()
 	}
 	return dk, err
 }
 
-func (d *data) readArchonID(l *Live, text, member string) (*deck, error) {
+func (d *data) readArchonID(l *Live, text, member string, noVEKN bool) (*deck, error) {
 	a := l.Archon()
 	inArchon := a != nil && (a.DeckByUID[text] != nil || a.FindTournament(text) != nil)
 	if !inArchon && !reUUID.MatchString(text) {
 		return nil, nil
 	}
-	return d.readArchonTarget(a, text, member)
+	return d.readArchonTarget(a, text, member, noVEKN)
 }
 
-func (d *data) readArchonTarget(a *Archon, target, member string) (*deck, error) {
+func (d *data) readArchonTarget(a *Archon, target, member string, noVEKN bool) (*deck, error) {
 	if member == "" {
-		return nil, fmt.Errorf("%s", archonLoginRequired)
+		return nil, fmt.Errorf("%s", archonUpsell(noVEKN, "Published Archon decklists"))
 	}
 	if a == nil {
 		return nil, fmt.Errorf("the Archon export is not loaded on this server yet: try again shortly, or give the decklist as text")
@@ -844,13 +841,13 @@ func (dk *deck) write(out *strings.Builder, d *data, today string, fixes []strin
 	out.WriteString("## How to answer\n\nThese facts are computed from the card data; the texts above are official. " +
 		"Rulings are not in this dossier: call vtes_cards for a card's rulings and history, vtes_rules_case for a rules point. " +
 		"The modules say which cards belong together, not how this deck plays them. " +
-		"Primogen does not serve theory.md and modules.md, which the procedures name: what you say of them beyond these facts is your own reading, " +
-		"to be said so.\n\n")
+		"Call vtes_guide (topic: \"theory\" or \"modules\") if you need the strategy theory or module vocabulary the procedures name.\n\n")
 	if dk.draft {
 		out.WriteString("This is a deck idea: the advice procedure applies to it.\n\n")
+	} else {
+		out.WriteString(strings.TrimSpace(b.DeckAnalysis))
+		out.WriteString("\n\n")
 	}
-	out.WriteString(strings.TrimSpace(b.DeckAnalysis))
-	out.WriteString("\n\n")
 	out.WriteString(strings.TrimSpace(b.DeckAdvice))
 	out.WriteString("\n\nAnswer from these facts and texts, never from memory of the cards. " +
 		"Where neither a text nor a ruling settles a point, search vtes_rulings_archive (the card's name, directors only) before saying it is unsettled.\n\n")

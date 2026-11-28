@@ -140,12 +140,14 @@ compares the unzipped content.
   decklists are visible to VEKN members only. Primogen serves Archon data only
   to a user logged in through Archon OAuth whose account carries a `vekn_id`
   (owner, 2026-11-10 and 2026-11-20: a GDPR matter), except community links
-  ([product.md](product.md)).
+  ([product.md](product.md)). An Archon OAuth account lacking a `vekn_id`
+  receives a public-scope token so public tools keep working while member-only
+  calls prompt the user to link their VEKN ID on `archon.vekn.net`.
 - Archon's OAuth wants pre-registered clients with exact callback URLs and
   sends the browser to `archon.vekn.net/consent`. `primogen serve` acts as the
-  MCP OAuth 2.1 authorization server (`/.well-known/oauth-protected-resource`,
+  MCP OAuth 2.1 authorization server (`/.well-known/oauth-protected-resource` with `resource_documentation`,
   `/.well-known/oauth-authorization-server`, `/oauth/register`,
-  `/oauth/authorize`, `/oauth/callback`, `/oauth/token`), bridging MCP clients
+  `/oauth/authorize`, `/oauth/callback`, `/oauth/token`), validating RFC 8707 `resource` targets and binding tokens' `aud` to this server, bridging MCP clients
   to one pre-registered Archon client (`https://mcp.krcg.org/oauth/callback`).
 - A member is identified by `/oauth/userinfo` with the `profile:read` grant
   (`sub`, `vekn_id`, `roles`, `capabilities`).

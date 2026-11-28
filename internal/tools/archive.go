@@ -254,12 +254,9 @@ func addArchive(s *mcp.Server, l *Live) {
 		Name:  "vtes_rulings_archive",
 		Title: "VTES rulings archive",
 		Description: "Never state a ruling from memory: quote what settles it. " +
-			"Full-text search of the Vampire: The Eternal Struggle (VTES) rulings archive (usenet.krcg.org): the newsgroup " +
-			"from 1994, the V:EKN forum and BoardGameGeek, every thread a rules director took part in. Returns posts with their author, " +
-			"date, whether the author was the sitting rules director then, and the citable link. For a point no ruling settles; " +
-			"a post by a player is not a ruling. A rules director's reply is found by its own words, and also by its thread's title " +
-			"and the question it answers, shown with it. vtes_rules_case already quotes the posts the rulings cite, " +
-			"and the rules directors' posts on a card asked about alone or on two cards no ruling names together.",
+			"Full-text search of the VTES rulings archive (usenet.krcg.org: newsgroup from 1994, V:EKN forum, BoardGameGeek) for points no ruling settles. " +
+			"Returns posts with author, date, sitting-director standing and link; directors' replies also match their thread title and answered question " +
+			"(vtes_rules_case already includes cited and pair posts).",
 		InputSchema: &jsonschema.Schema{
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{
@@ -272,7 +269,7 @@ func addArchive(s *mcp.Server, l *Live) {
 			},
 			Required: []string{"query"},
 		},
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in archiveInput) (*mcp.CallToolResult, any, error) {
 		var needles []string
 		rest := rePhrase.ReplaceAllStringFunc(in.Query, func(m string) string {

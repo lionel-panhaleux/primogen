@@ -61,6 +61,7 @@ type oauthCode struct {
 
 type tokenClaims struct {
 	Type     string `json:"type"`
+	Aud      string `json:"aud"`
 	ClientID string `json:"cid,omitempty"`
 	UID      string `json:"sub"`
 	VEKNID   string `json:"vekn"`
@@ -188,20 +189,35 @@ func (a *archonApp) wrapMCP(mcpHandler http.Handler) (root, member http.Handler)
 }
 
 func (a *archonApp) requireBearer(h http.Handler, w http.ResponseWriter, r *http.Request) {
-	metaURL := baseURL(r) + "/.well-known/oauth-protected-resource" + r.URL.Path
+	base := baseURL(r)
+	metaURL := base + "/.well-known/oauth-protected-resource" + r.URL.Path
 	if r.URL.RawQuery != "" {
 		metaURL += "?" + r.URL.RawQuery
 	}
+	scopes := []string{"member"}
+	if fields := strings.Fields(r.Header.Get("Authorization")); len(fields) == 2 && strings.EqualFold(fields[0], "bearer") {
+		var claims tokenClaims
+		if a.unseal(fields[1], &claims) == nil && claims.Type == "access" && claims.UID != "" && claims.VEKNID == "" && claims.Aud == base && claims.Exp > time.Now().Unix() {
+			scopes = []string{"public"}
+		}
+	}
 	auth.RequireBearerToken(a.verifyBearer, &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: metaURL,
-		Scopes:              []string{"member"},
+		Scopes:              scopes,
 	})(h).ServeHTTP(w, r)
 }
 
-func (a *archonApp) verifyBearer(_ context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+func (a *archonApp) verifyBearer(_ context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
 	var claims tokenClaims
-	if err := a.unseal(token, &claims); err != nil || claims.Type != "access" || claims.VEKNID == "" {
+	if err := a.unseal(token, &claims); err != nil || claims.Type != "access" || claims.UID == "" || claims.Aud == "" || (r != nil && claims.Aud != baseURL(r)) {
 		return nil, auth.ErrInvalidToken
+	}
+	if claims.VEKNID == "" {
+		return &auth.TokenInfo{
+			Scopes:     []string{"public"},
+			Expiration: time.Unix(claims.Exp, 0),
+			Extra:      map[string]any{"no_vekn": true},
+		}, nil
 	}
 	return &auth.TokenInfo{
 		UserID:     claims.VEKNID,
@@ -225,6 +241,7 @@ func (a *archonApp) protectedResource(w http.ResponseWriter, r *http.Request) {
 		ScopesSupported:        []string{"member"},
 		BearerMethodsSupported: []string{"header"},
 		ResourceName:           "Primogen",
+		ResourceDocumentation:  base,
 	}).ServeHTTP(w, r)
 }
 
@@ -328,6 +345,19 @@ func validRedirectURI(raw string) bool {
 	return true
 }
 
+func validResource(base, resource string) bool {
+	return resource == base || resource == base+"/" || resource == base+"/mcp" || resource == base+"/mcp?login=1" || resource == base+"/mcp/member"
+}
+
+func validResources(base string, resources []string) bool {
+	for _, res := range resources {
+		if res != "" && !validResource(base, res) {
+			return false
+		}
+	}
+	return true
+}
+
 func (a *archonApp) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	clientID := q.Get("client_id")
@@ -337,13 +367,26 @@ func (a *archonApp) authorize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid client_id or redirect_uri", http.StatusBadRequest)
 		return
 	}
+	base := baseURL(r)
+	if !validResources(base, q["resource"]) {
+		u, _ := url.Parse(redirectURI)
+		out := u.Query()
+		out.Set("error", "invalid_target")
+		out.Set("error_description", "resource does not match this server")
+		if st := q.Get("state"); st != "" {
+			out.Set("state", st)
+		}
+		u.RawQuery = out.Encode()
+		http.Redirect(w, r, u.String(), http.StatusFound)
+		return
+	}
 	if q.Get("response_type") != "code" || q.Get("code_challenge") == "" || q.Get("code_challenge_method") != "S256" {
 		http.Error(w, "response_type=code and PKCE S256 are required", http.StatusBadRequest)
 		return
 	}
 	verifier := randomToken()
 	flowID := randomToken()
-	callback := baseURL(r) + "/oauth/callback"
+	callback := base + "/oauth/callback"
 	now := time.Now()
 	a.mu.Lock()
 	for k, f := range a.flows {
@@ -422,10 +465,6 @@ func (a *archonApp) callback(w http.ResponseWriter, r *http.Request) {
 		redirectClient(url.Values{"error": {"server_error"}, "error_description": {err.Error()}})
 		return
 	}
-	if info.VEKNID == "" {
-		redirectClient(url.Values{"error": {"access_denied"}, "error_description": {"this Archon account has no VEKN ID: VEKN membership is required"}})
-		return
-	}
 	issuedCode := randomToken()
 	a.mu.Lock()
 	for k, c := range a.codes {
@@ -492,6 +531,11 @@ func (a *archonApp) tokenEndpoint(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	base := baseURL(r)
+	if !validResources(base, r.PostForm["resource"]) {
+		oauthError(w, http.StatusBadRequest, "invalid_target", "resource does not match this server")
+		return
+	}
 	now := time.Now()
 	switch r.PostFormValue("grant_type") {
 	case "authorization_code":
@@ -505,14 +549,14 @@ func (a *archonApp) tokenEndpoint(w http.ResponseWriter, r *http.Request) {
 			oauthError(w, http.StatusBadRequest, "invalid_grant", "invalid code, redirect_uri or PKCE verifier")
 			return
 		}
-		a.writeTokens(w, clientID, c.uid, c.veknID, now)
+		a.writeTokens(w, base, clientID, c.uid, c.veknID, now)
 	case "refresh_token":
 		var claims tokenClaims
-		if err := a.unseal(r.PostFormValue("refresh_token"), &claims); err != nil || claims.Type != "refresh" || claims.Exp <= now.Unix() || claims.VEKNID == "" || claims.ClientID != clientID {
+		if err := a.unseal(r.PostFormValue("refresh_token"), &claims); err != nil || claims.Type != "refresh" || claims.Exp <= now.Unix() || claims.UID == "" || claims.Aud != base || claims.ClientID != clientID {
 			oauthError(w, http.StatusBadRequest, "invalid_grant", "invalid or expired refresh_token")
 			return
 		}
-		a.writeTokens(w, clientID, claims.UID, claims.VEKNID, now)
+		a.writeTokens(w, base, clientID, claims.UID, claims.VEKNID, now)
 	default:
 		oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "only authorization_code and refresh_token are supported")
 	}
@@ -569,16 +613,20 @@ func (a *archonApp) authenticateClient(w http.ResponseWriter, r *http.Request) (
 	return clientID, true
 }
 
-func (a *archonApp) writeTokens(w http.ResponseWriter, clientID, uid, veknID string, now time.Time) {
-	access := a.seal(tokenClaims{Type: "access", UID: uid, VEKNID: veknID, Exp: now.Add(time.Hour).Unix()})
-	refresh := a.seal(tokenClaims{Type: "refresh", ClientID: clientID, UID: uid, VEKNID: veknID, Exp: now.Add(30 * 24 * time.Hour).Unix()})
+func (a *archonApp) writeTokens(w http.ResponseWriter, aud, clientID, uid, veknID string, now time.Time) {
+	access := a.seal(tokenClaims{Type: "access", Aud: aud, UID: uid, VEKNID: veknID, Exp: now.Add(time.Hour).Unix()})
+	refresh := a.seal(tokenClaims{Type: "refresh", Aud: aud, ClientID: clientID, UID: uid, VEKNID: veknID, Exp: now.Add(30 * 24 * time.Hour).Unix()})
+	scope := "member"
+	if veknID == "" {
+		scope = "public"
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"access_token":  access,
 		"refresh_token": refresh,
 		"token_type":    "Bearer",
 		"expires_in":    3600,
-		"scope":         "member",
+		"scope":         scope,
 	})
 }
 

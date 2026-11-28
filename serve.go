@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -295,11 +296,43 @@ func (r *refresher) fileWith(g *githubApp) {
 	}
 }
 
+const iconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect x="3" y="3" width="58" height="58" rx="12" fill="#111216" stroke="#262932" stroke-width="1.5"/>
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M16.8 10.2H36.4C46.0 10.2 51.8 16.2 51.8 25.5C51.8 34.8 46.0 40.8 36.4 40.8H26.6L23.6 57.5L20.6 40.8H16.4L20.6 36.4V14.6L16.8 10.2ZM26.2 15.4V35.6H35.8C42.2 35.6 46.2 31.8 46.2 25.5C46.2 19.2 42.2 15.4 35.8 15.4H26.2Z" fill="#EAE5DC"/>
+  <path d="M 35.80 17.20 C 35.99 22.47, 40.50 25.71, 40.50 28.18 C 40.50 30.62, 38.40 32.60, 35.80 32.60 C 33.20 32.60, 31.10 30.62, 31.10 28.18 C 31.10 25.71, 35.61 22.47, 35.80 17.20 Z" fill="#C41E2A"/>
+</svg>
+`
+
+func withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID, Mcp-Method, Mcp-Name")
+		w.Header().Set("Access-Control-Expose-Headers", "WWW-Authenticate, Mcp-Session-Id")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func getOnly(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		h(w, r)
+	})
+}
+
 func (r *refresher) handler() http.Handler {
 	s := tools.NewServer(r.live)
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
-		Stateless:    true,
-		JSONResponse: true,
+		Stateless:                    true,
+		JSONResponse:                 true,
+		PropagateRequestCancellation: true,
 		// behind nginx on the loopback, every request carries the public Host
 		DisableLocalhostProtection: true,
 	})
@@ -307,11 +340,13 @@ func (r *refresher) handler() http.Handler {
 	if r.archon != nil {
 		r.archon.registerRoutes(mux)
 		root, member := r.archon.wrapMCP(mcpHandler)
-		mux.Handle("/mcp", root)
-		mux.Handle("/mcp/member", member)
+		mux.Handle("/mcp", withCORS(root))
+		mux.Handle("/mcp/member", withCORS(member))
 	} else {
-		mux.Handle("/mcp", mcpHandler)
+		mux.Handle("/mcp", withCORS(mcpHandler))
 	}
+	mux.Handle("/.well-known/mcp.json", withCORS(getOnly(r.serverCard)))
+	mux.Handle("/icon.svg", withCORS(getOnly(r.icon)))
 	mux.HandleFunc("GET /bundle.json.gz", func(w http.ResponseWriter, req *http.Request) {
 		http.ServeFile(w, req, r.path)
 	})
@@ -319,6 +354,42 @@ func (r *refresher) handler() http.Handler {
 	mux.HandleFunc("GET /llms.txt", r.catalog)
 	mux.HandleFunc("GET /status", r.status)
 	return mux
+}
+
+func (r *refresher) icon(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write([]byte(iconSVG))
+}
+
+func (r *refresher) serverCard(w http.ResponseWriter, req *http.Request) {
+	base := baseURL(req)
+	authInfo := map[string]any{
+		"required": false,
+		"methods":  []string{"none"},
+	}
+	if r.archon != nil {
+		authInfo["methods"] = []string{"none", "oauth2"}
+		authInfo["memberUrl"] = base + "/mcp/member"
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	json.NewEncoder(w).Encode(map[string]any{
+		"name":        "org.krcg.mcp/primogen",
+		"title":       "Primogen",
+		"description": tools.ServerDescription,
+		"version":     tools.Version(),
+		"websiteUrl":  base,
+		"icons": []mcp.Icon{{
+			Source:   base + "/icon.svg",
+			MIMEType: "image/svg+xml",
+			Sizes:    []string{"any"},
+		}},
+		"remotes": []map[string]any{{
+			"type": "streamable-http",
+			"url":  base + "/mcp",
+		}},
+		"authentication": authInfo,
+	})
 }
 
 func (r *refresher) catalog(w http.ResponseWriter, _ *http.Request) {

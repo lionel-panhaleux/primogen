@@ -399,3 +399,11 @@ func MemberFrom(req *mcp.CallToolRequest) string {
 	}
 	return ""
 }
+
+func NoVEKNFrom(req *mcp.CallToolRequest) bool {
+	if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil && req.Extra.TokenInfo.Extra != nil {
+		v, _ := req.Extra.TokenInfo.Extra["no_vekn"].(bool)
+		return v
+	}
+	return false
+}

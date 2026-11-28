@@ -241,24 +241,88 @@ func TestArchonLoginAndExport(t *testing.T) {
 	if text, isErr := callTool(anonCS, "vtes_events", map[string]any{"links": true}); isErr || !strings.Contains(text, "Codex of the Damned") || strings.Contains(text, "Hidden Link") || strings.Contains(text, "VEKN 3200340") {
 		t.Fatalf("unauthenticated community links: isErr=%v\n%s", isErr, text)
 	}
-	if text, isErr := callTool(anonCS, "vtes_events", map[string]any{"tournament": "MU-2606"}); !isErr || !strings.Contains(text, "logged-in VEKN members only") {
-		t.Fatalf("expected unauthenticated vtes_events refusal, got isErr=%v:\n%s", isErr, text)
+	if text, isErr := callTool(anonCS, "vtes_events", map[string]any{"tournament": "MU-2606"}); !isErr || !strings.Contains(text, "no public TWDA winning-deck event matched") || !strings.Contains(text, "VEKN Archon sign-in") || strings.Contains(text, "401") {
+		t.Fatalf("expected unauthenticated Archon-only vtes_events error, got isErr=%v:\n%s", isErr, text)
 	}
-	if text, isErr := callTool(anonCS, "vtes_deck", map[string]any{"deck": "019f6a65-01d4-7214-bcc9-4e46534b9d62"}); !isErr || !strings.Contains(text, "logged-in VEKN members only") {
+	if text, isErr := callTool(anonCS, "vtes_events", map[string]any{"tournament": "12494"}); isErr || !strings.Contains(text, "public TWDA winner") || !strings.Contains(text, "## More with VEKN Archon sign-in") || strings.Contains(text, "Malmö Unbound") {
+		t.Fatalf("unauthenticated vtes_events TWDA lookup: isErr=%v\n%s", isErr, text)
+	}
+	if text, isErr := callTool(anonCS, "vtes_events", map[string]any{"country": "FR"}); isErr || !strings.Contains(text, "# Public TWDA winning-deck events") || !strings.Contains(text, "## More with VEKN Archon sign-in") || strings.Contains(text, "Paris Spring Open") {
+		t.Fatalf("unauthenticated vtes_events TWDA country filter: isErr=%v\n%s", isErr, text)
+	}
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"rankings", map[string]any{"rankings": true}},
+		{"member", map[string]any{"member": "3200340"}},
+		{"league", map[string]any{"league": "Nordic"}},
+		{"rank", map[string]any{"rank": "NC"}},
+		{"planned", map[string]any{"state": "Planned"}},
+	} {
+		if text, isErr := callTool(anonCS, "vtes_events", tc.args); !isErr || !strings.Contains(text, "VEKN Archon sign-in") || !strings.Contains(text, "https://mcp.krcg.org/mcp/member") || strings.Contains(text, "401") {
+			t.Fatalf("unauthenticated vtes_events(%s): isErr=%v\n%s", tc.name, isErr, text)
+		}
+	}
+	if text, isErr := callTool(anonCS, "vtes_deck", map[string]any{"deck": "019f6a65-01d4-7214-bcc9-4e46534b9d62"}); !isErr || !strings.Contains(text, "VEKN Archon sign-in") || strings.Contains(text, "401") {
 		t.Fatalf("expected unauthenticated vtes_deck Archon refusal, got isErr=%v:\n%s", isErr, text)
 	}
-	if text, isErr := callTool(anonCS, "vtes_deck", map[string]any{"deck": "https://archon.vekn.net/tournaments/MU-2606"}); !isErr || !strings.Contains(text, "logged-in VEKN members only") {
+	if text, isErr := callTool(anonCS, "vtes_deck", map[string]any{"deck": "https://archon.vekn.net/tournaments/MU-2606"}); !isErr || !strings.Contains(text, "VEKN Archon sign-in") || strings.Contains(text, "401") {
 		t.Fatalf("expected unauthenticated vtes_deck Archon link refusal, got isErr=%v:\n%s", isErr, text)
 	}
 	if text, isErr := callTool(anonCS, "vtes_meta", map[string]any{}); isErr ||
 		!strings.Contains(text, "full-field play share against win share requires Archon login at https://mcp.krcg.org/mcp") ||
+		!strings.Contains(text, "note what VEKN Archon sign-in adds") ||
+		strings.Contains(text, "Read the meta from these figures: name the window") ||
 		strings.Contains(text, "## Full-field play against win share (Archon)") ||
 		strings.Contains(text, "archon.vekn.net export") {
 		t.Fatalf("unauthenticated vtes_meta: isErr=%v\n%s", isErr, text)
 	}
 	var stdout, stderr strings.Builder
-	if err := run(ctx, []string{"query", "-bundle", testBundle, "-rankings", "events"}, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "logged-in VEKN members only") {
-		t.Fatalf("expected local query events refusal, got err=%v", err)
+	if err := run(ctx, []string{"query", "-bundle", testBundle, "-rankings", "events"}, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "VEKN Archon sign-in") {
+		t.Fatalf("expected local query events rankings refusal, got err=%v", err)
+	}
+	stdout.Reset()
+	if err := run(ctx, []string{"query", "-bundle", testBundle, "events", "12494"}, &stdout, &stderr); err != nil || !strings.Contains(stdout.String(), "public TWDA winner") || !strings.Contains(stdout.String(), "## More with VEKN Archon sign-in") {
+		t.Fatalf("expected local query events TWDA answer, got err=%v\n%s", err, stdout.String())
+	}
+
+	// PRM ResourceDocumentation, /.well-known/mcp.json (with Archon), and CORS preflight/expose headers.
+	prmResp, err := http.Get(hosted.URL + "/.well-known/oauth-protected-resource/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prm map[string]any
+	json.NewDecoder(prmResp.Body).Decode(&prm)
+	prmResp.Body.Close()
+	if prm["resource_documentation"] != hosted.URL {
+		t.Errorf("PRM resource_documentation = %v, want %q", prm["resource_documentation"], hosted.URL)
+	}
+	cardResp, err := http.Get(hosted.URL + "/.well-known/mcp.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var card map[string]any
+	json.NewDecoder(cardResp.Body).Decode(&card)
+	cardResp.Body.Close()
+	if card["name"] != "org.krcg.mcp/primogen" || cardResp.Header.Get("Access-Control-Allow-Origin") != "*" {
+		t.Errorf("unexpected /.well-known/mcp.json: %v (ACAO=%q)", card, cardResp.Header.Get("Access-Control-Allow-Origin"))
+	}
+	if authMap, _ := card["authentication"].(map[string]any); authMap["memberUrl"] != hosted.URL+"/mcp/member" {
+		t.Errorf("unexpected server card authentication: %v", authMap)
+	}
+	for _, p := range []string{"/mcp", "/mcp/member", "/.well-known/mcp.json", "/icon.svg"} {
+		optReq, _ := http.NewRequestWithContext(ctx, http.MethodOptions, hosted.URL+p, nil)
+		optResp, err := http.DefaultClient.Do(optReq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		optResp.Body.Close()
+		if optResp.StatusCode != http.StatusNoContent ||
+			optResp.Header.Get("Access-Control-Allow-Origin") != "*" ||
+			!strings.Contains(optResp.Header.Get("Access-Control-Expose-Headers"), "WWW-Authenticate") {
+			t.Errorf("OPTIONS %s: status=%d ACAO=%q ACEH=%q", p, optResp.StatusCode, optResp.Header.Get("Access-Control-Allow-Origin"), optResp.Header.Get("Access-Control-Expose-Headers"))
+		}
 	}
 
 	expect401 := func(path, authHeader string) {
@@ -521,9 +585,48 @@ func TestArchonLoginAndExport(t *testing.T) {
 		t.Errorf("wrong client_secret status = %d, want 401", badSecretResp.StatusCode)
 	}
 
-	expiredTok := a.seal(tokenClaims{Type: "access", UID: "019f6a5e-d1e6-7347-965e-4dac09bf03a4", VEKNID: "3200340", Exp: time.Now().Add(-time.Minute).Unix()})
+	expiredTok := a.seal(tokenClaims{Type: "access", Aud: hosted.URL, UID: "019f6a5e-d1e6-7347-965e-4dac09bf03a4", VEKNID: "3200340", Exp: time.Now().Add(-time.Minute).Unix()})
 	expect401("/mcp", "Bearer "+expiredTok)
 
+	// RFC 8707 resource validation on /oauth/authorize, /oauth/token, and token aud verification.
+	wrongAudTok := a.seal(tokenClaims{Type: "access", Aud: "https://other.example.com", UID: "019f6a5e-d1e6-7347-965e-4dac09bf03a4", VEKNID: "3200340", Exp: time.Now().Add(time.Hour).Unix()})
+	expect401("/mcp", "Bearer "+wrongAudTok)
+
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	badAuthzURL := hosted.URL + "/oauth/authorize?" + url.Values{
+		"client_id":             {regResp.ClientID},
+		"redirect_uri":          {"https://example.com/callback"},
+		"response_type":         {"code"},
+		"code_challenge":        {"abc"},
+		"code_challenge_method": {"S256"},
+		"state":                 {"s1"},
+		"resource":              {"https://evil.example.com/mcp"},
+	}.Encode()
+	badAuthzResp, err := noRedirect.Get(badAuthzURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	badAuthzResp.Body.Close()
+	if loc, _ := url.Parse(badAuthzResp.Header.Get("Location")); badAuthzResp.StatusCode != http.StatusFound || loc.Query().Get("error") != "invalid_target" || loc.Query().Get("state") != "s1" {
+		t.Fatalf("bad resource on /oauth/authorize: status=%d location=%q", badAuthzResp.StatusCode, badAuthzResp.Header.Get("Location"))
+	}
+	badTokResp, err := http.PostForm(hosted.URL+"/oauth/token", url.Values{
+		"grant_type":    {"refresh_token"},
+		"client_id":     {refreshClaims.ClientID},
+		"refresh_token": {tok.RefreshToken},
+		"resource":      {hosted.URL + "/mcp", "https://evil.example.com/mcp"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var badTokBody map[string]string
+	json.NewDecoder(badTokResp.Body).Decode(&badTokBody)
+	badTokResp.Body.Close()
+	if badTokResp.StatusCode != http.StatusBadRequest || badTokBody["error"] != "invalid_target" {
+		t.Fatalf("bad resource on /oauth/token: status=%d body=%v", badTokResp.StatusCode, badTokBody)
+	}
+
+	// Non-VEKN Archon account completes OAuth with public scope: public tools work, member-only calls ask to link VEKN ID.
 	up.mu.Lock()
 	up.veknID = ""
 	up.mu.Unlock()
@@ -531,11 +634,25 @@ func TestArchonLoginAndExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mcp.NewClient(&mcp.Implementation{Name: "non-member"}, nil).Connect(ctx, &mcp.StreamableClientTransport{
+	nonMemberCS, err := mcp.NewClient(&mcp.Implementation{Name: "non-member"}, nil).Connect(ctx, &mcp.StreamableClientTransport{
 		Endpoint:     hosted.URL + "/mcp/member",
 		OAuthHandler: nonMemberHandler,
-	}, nil); err == nil || !strings.Contains(err.Error(), "no VEKN ID") {
-		t.Fatalf("expected non-member account to be refused, got: %v", err)
+	}, nil)
+	if err != nil {
+		t.Fatalf("expected non-VEKN OAuth fallback to succeed, got: %v", err)
+	}
+	defer nonMemberCS.Close()
+	if text, isErr := callTool(nonMemberCS, "vtes_cards", map[string]any{"names": []string{"Freak Drive"}}); isErr || !strings.Contains(text, "## Freak Drive") {
+		t.Fatalf("non-VEKN vtes_cards failed: isErr=%v\n%s", isErr, text)
+	}
+	if text, isErr := callTool(nonMemberCS, "vtes_events", map[string]any{"rankings": true}); !isErr || !strings.Contains(text, "https://archon.vekn.net") {
+		t.Fatalf("expected non-VEKN rankings to prompt linking VEKN ID, got isErr=%v:\n%s", isErr, text)
+	}
+	if text, isErr := callTool(nonMemberCS, "vtes_events", map[string]any{"tournament": "12494"}); isErr || !strings.Contains(text, "public TWDA winner") || !strings.Contains(text, "https://archon.vekn.net") {
+		t.Fatalf("non-VEKN TWDA events: isErr=%v\n%s", isErr, text)
+	}
+	if text, isErr := callTool(nonMemberCS, "vtes_deck", map[string]any{"deck": "019f6a65-01d4-7214-bcc9-4e46534b9d62"}); !isErr || !strings.Contains(text, "https://archon.vekn.net") {
+		t.Fatalf("expected non-VEKN Archon deck to prompt linking VEKN ID, got isErr=%v:\n%s", isErr, text)
 	}
 
 	up.setExport(2, "2026-11-20T09:30:00.000000", lines, -1)

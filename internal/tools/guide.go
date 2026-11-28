@@ -64,7 +64,7 @@ func addGuide(s *mcp.Server, l *Live) {
 			"the module catalog and combat defenses (modules), game terms and their translations in EN, FR, ES, PT-BR, IT, JP or LATIN (terms; translations are unchecked consistency references, not official authorities), " +
 			"or owner-graded served examples (examples).",
 		InputSchema: guideSchema,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in guideInput) (*mcp.CallToolResult, any, error) {
 		d := l.p.Load()
 		b := d.b

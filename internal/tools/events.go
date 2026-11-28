@@ -57,26 +57,64 @@ var ratingCategories = []struct {
 	{"limited_online", "Limited online"},
 }
 
-const archonLoginRequired = "Archon tournaments, standings, rankings, member records and decklists are available to logged-in VEKN members only: " +
-	"tell the user to connect to https://mcp.krcg.org/mcp with Archon login (or https://mcp.krcg.org/mcp?login=1 in a client that starts OAuth on an initial 401; local installs do not hold Archon data). " +
-	"Community links (call vtes_events with {\"links\": true}) and all public tools work without login."
+func archonSignInHow(noVEKN bool) string {
+	if noVEKN {
+		return "Your Archon account is signed in, but has no VEKN ID linked yet: link your VEKN ID at https://archon.vekn.net and reconnect to unlock VEKN member data."
+	}
+	return "Connect to https://mcp.krcg.org/mcp and sign in with VEKN Archon (or use https://mcp.krcg.org/mcp/member if your client did not prompt to sign in; local installs do not hold Archon data)."
+}
+
+func archonUpsell(noVEKN bool, feature string) string {
+	return fmt.Sprintf("%s require VEKN Archon sign-in. Signing in with a VEKN Archon account unlocks all Archon tournaments (including upcoming events and event codes), finals tables and full standings, published non-winning decklists, rating rankings, member records by VEKN ID, leagues, and full-field meta. %s Public tools (cards, rules, TWDA winning-deck events, deck analysis, card stats, TWDA meta, guide and community links) work without sign-in.",
+		feature, archonSignInHow(noVEKN))
+}
 
 func addEvents(s *mcp.Server, l *Live) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:  "vtes_events",
 		Title: "VTES tournaments, rankings, members and community links",
 		Description: "Call before any claim about Vampire: The Eternal Struggle (VTES) tournaments, standings, player rankings, ratings, a member's wins or decklists, leagues, or community links: never state tournament results, rankings or links from memory. " +
-			"With Archon login (a VEKN member signed in at https://mcp.krcg.org/mcp), returns tournaments from Archon (by event code, uid, VEKN event id, name, country, date window, championship rank, format or state) with their standings and published decklists; " +
-			"rating rankings by category and country; a member's ratings, worldwide and national ranks, known wins, tournament history and published decklists (by VEKN ID; Archon's export publishes VEKN IDs, never member names); and leagues. " +
-			"With links: true, returns the community links (websites, Discords, forums, channels) from Archon, available to everyone without login.",
+			"Without sign-in, returns VTES community links (links: true) and finished TWDA tournament-winning events (by name, city, country, date window or format). " +
+			"With VEKN Archon sign-in at https://mcp.krcg.org/mcp, adds all Archon tournaments (including planned and ongoing events, event codes, finals tables, full standings and published non-winning decklists), " +
+			"rating rankings by category and country, member records by VEKN ID (ratings, worldwide and national ranks, known wins, tournament history and published decklists; Archon publishes VEKN IDs, never member names), and leagues.",
 		InputSchema: eventsSchema,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(_ context.Context, req *mcp.CallToolRequest, in eventsInput) (*mcp.CallToolResult, any, error) {
 		member := MemberFrom(req)
+		noVEKN := NoVEKNFrom(req)
 		a := l.Archon()
+		d := l.p.Load()
 		linksOnly := in.Links && in.Tournament == "" && in.Member == "" && !in.Rankings && in.Category == "" && in.League == ""
-		if !linksOnly && member == "" {
-			return nil, nil, fmt.Errorf("%s", archonLoginRequired)
+		if member == "" && !linksOnly {
+			switch {
+			case in.Member != "":
+				return nil, nil, fmt.Errorf("%s", archonUpsell(noVEKN, "Member records (ratings, ranks, wins, tournament history and published decklists)"))
+			case in.Rankings || in.Category != "":
+				return nil, nil, fmt.Errorf("%s", archonUpsell(noVEKN, "VEKN rating rankings"))
+			case in.League != "":
+				return nil, nil, fmt.Errorf("%s", archonUpsell(noVEKN, "Archon leagues"))
+			case in.Rank != "":
+				return nil, nil, fmt.Errorf("%s", archonUpsell(noVEKN, "Filtering tournaments by championship rank (NC/CC/basic)"))
+			case in.State != "" && !strings.EqualFold(strings.TrimSpace(in.State), "Finished"):
+				return nil, nil, fmt.Errorf("%s", archonUpsell(noVEKN, fmt.Sprintf("Tournaments in state %q (planned, registration or ongoing events)", in.State)))
+			}
+			var out strings.Builder
+			if err := writeTWDAEvents(&out, d, in, noVEKN, in.Detail); err != nil {
+				return nil, nil, err
+			}
+			if in.Links && a != nil {
+				out.WriteString("\n")
+				writeCommunityLinks(&out, a, in.Country, false, in.Detail)
+			}
+			out.WriteString("\n## More with VEKN Archon sign-in\n\n")
+			fmt.Fprintf(&out, "These results come from the public TWDA (tournament-winning decks only; no full standings, finals tables, non-winning decklists, upcoming events or Archon event codes). "+
+				"Signing in with VEKN Archon unlocks all Archon tournaments, finals tables and standings, published non-winning decklists, rating rankings, member records and leagues. %s\n", archonSignInHow(noVEKN))
+			out.WriteString("\n## How to answer\n\n" +
+				"Answer from these public TWDA winners, never from memory, and note that only tournament winners are shown here. " +
+				"Call vtes_deck with a TWDA deck id for the full winning decklist and analysis. " +
+				"When the user wants full standings, non-winning decklists, upcoming events or an Archon event code, offer VEKN Archon sign-in using the details above.\n\n")
+			out.WriteString(DataLine(d.b))
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out.String()}}}, nil, nil
 		}
 		if a == nil {
 			if linksOnly {
@@ -84,7 +122,6 @@ func addEvents(s *mcp.Server, l *Live) {
 			}
 			return nil, nil, fmt.Errorf("the Archon export is not loaded on this server yet: try again shortly")
 		}
-		d := l.p.Load()
 		var out strings.Builder
 		var err error
 		switch {
@@ -115,6 +152,108 @@ func addEvents(s *mcp.Server, l *Live) {
 		out.WriteString(ArchonDataLine(d.b, a))
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out.String()}}}, nil, nil
 	})
+}
+
+func writeTWDAEvents(out *strings.Builder, d *data, in eventsInput, noVEKN, detail bool) error {
+	q := strings.TrimSpace(in.Tournament)
+	folded := ""
+	if q != "" && !strings.EqualFold(q, "list") {
+		folded = bundle.Fold(q)
+	}
+	countryCode := ""
+	if s := strings.TrimSpace(in.Country); s != "" {
+		if c, ok := bundle.LookupCountry(s); ok {
+			countryCode = c.Code
+		} else {
+			countryCode = strings.ToUpper(s)
+		}
+	}
+	format := strings.TrimSpace(in.Format)
+	var matches []*bundle.Deck
+	for i := range d.b.Decks {
+		dk := &d.b.Decks[i]
+		if countryCode != "" {
+			code, _ := bundle.PlaceCountry(dk.Place)
+			if !strings.EqualFold(code, countryCode) {
+				continue
+			}
+		}
+		if in.From != "" && dk.Date < in.From {
+			continue
+		}
+		if in.To != "" && (dk.Date == "" || dk.Date > in.To) {
+			continue
+		}
+		if format != "" && !strings.EqualFold(dk.Format, format) {
+			continue
+		}
+		if folded != "" && !strings.EqualFold(dk.ID, q) && !strings.Contains(bundle.Fold(dk.Event), folded) && !strings.Contains(bundle.Fold(dk.Place), folded) {
+			continue
+		}
+		matches = append(matches, dk)
+	}
+	if len(matches) == 0 {
+		return fmt.Errorf("no public TWDA winning-deck event matched the query (Archon event codes, non-TWDA events and upcoming tournaments are in Archon only). %s",
+			archonUpsell(noVEKN, "All Archon tournaments and event codes"))
+	}
+	slices.SortFunc(matches, func(x, y *bundle.Deck) int {
+		return cmp.Or(strings.Compare(y.Date, x.Date), strings.Compare(x.ID, y.ID))
+	})
+	archLabel := func(dk *bundle.Deck) string {
+		if d.rel == nil {
+			return ""
+		}
+		if lbl := d.rel.Label(dk.ID); lbl != nil {
+			return fmt.Sprintf("%s (%s)", lbl.Name, lbl.Ref)
+		}
+		if v := d.rel.Vector(dk.Cards); !v.Empty() {
+			if best := d.rel.Archetypes(v, dk.ID, 1); len(best) > 0 && best[0].Similarity >= d.rel.Threshold {
+				a := d.rel.Class.Archetypes[best[0].Index]
+				return fmt.Sprintf("%s (%s)", a.Name, a.Ref)
+			}
+		}
+		return ""
+	}
+	if len(matches) == 1 && folded != "" {
+		dk := matches[0]
+		fmt.Fprintf(out, "# Tournament (public TWDA winner): %s\n\n", cmp.Or(dk.Event, dk.ID))
+		fmt.Fprintf(out, "Date: %s | Location: %s | Players: %d | Format: %s\n",
+			cmp.Or(dk.Date, "?"), cmp.Or(dk.Place, "unspecified"), dk.Players, cmp.Or(dk.Format, "Standard"))
+		if dk.Player != "" {
+			fmt.Fprintf(out, "Winner: **%s**\n", dk.Player)
+		}
+		arch := archLabel(dk)
+		if arch != "" {
+			arch = ", archetype: " + arch
+		}
+		fmt.Fprintf(out, "Winning deck: `%s` (**%s**%s) — call vtes_deck with `%s` for the full list and analysis.\n",
+			dk.ID, cmp.Or(dk.Name, "unnamed"), arch, dk.ID)
+		if dk.URL != "" {
+			fmt.Fprintf(out, "Event report: %s\n", dk.URL)
+		}
+		return nil
+	}
+	fmt.Fprintf(out, "# Public TWDA winning-deck events (%d matching, winners only)\n\n", len(matches))
+	limit := 20
+	if detail {
+		limit = 60
+	}
+	for _, dk := range matches[:min(len(matches), limit)] {
+		arch := archLabel(dk)
+		if arch != "" {
+			arch = ", " + arch
+		}
+		winner := ""
+		if dk.Player != "" {
+			winner = ", winner: " + dk.Player
+		}
+		fmt.Fprintf(out, "- **%s — %s** (%s, %d players%s) — winning deck `%s` (%s%s)\n",
+			cmp.Or(dk.Date, "?"), cmp.Or(dk.Event, dk.ID), cmp.Or(dk.Place, "no location"), dk.Players, winner, dk.ID, cmp.Or(dk.Name, "unnamed"), arch)
+	}
+	if len(matches) > limit {
+		fmt.Fprintf(out, "\nShowing %d of %d matching TWDA events; pass detail: true or narrow by country, from/to dates, format or event name.\n", limit, len(matches))
+	}
+	return nil
 }
 
 func ArchonDataLine(b *bundle.Bundle, a *Archon) string {

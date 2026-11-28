@@ -21,10 +21,11 @@ compares them with upstream and records the commit below.
   codex-of-the-damned strategist and their owner-graded lessons; the
   strategist's graded cases stay in `calibration/codex-cases.md`, unserved.
   `rules-answer.md` closes every `vtes_rules_case` pack as its answer
-  contract, `deck-analysis.md` and `deck-advice.md` every `vtes_deck`
-  dossier, `deck-advice.md` every `vtes_card_stats` result, `meta-reading.md`
-  every `vtes_meta` result; `vtes_guide` serves all five procedures,
-  `theory.md`, `modules.md` and `examples/`.
+  contract, `deck-analysis.md` (omitted on drafts) and `deck-advice.md`
+  every `vtes_deck` dossier, `card-comparison.md` and `deck-advice.md` every
+  `vtes_card_stats` result, `meta-reading.md` every `vtes_meta` result;
+  `vtes_guide` serves all five procedures, `theory.md`, `modules.md` and
+  `examples/`.
   `examples/` holds the served examples (principles.md, principle 8): each
   an excerpt of one of primogen's own answers the owner graded clean, named
   after its task, naming its corpus entry and the dates of the answer and

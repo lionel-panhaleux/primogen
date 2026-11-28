@@ -152,7 +152,7 @@ Go, jq, node, sops and uv come from mise: `mise install` in the checkout reads
   bundle and the archive are downloaded from, `-sites` where the
   deckbuilders' APIs are read, each under its host, for the tests).
 - `primogen serve` is the hosted server: the tools over Streamable HTTP at
-  `/mcp` (and `/mcp/member`, stateless, JSON responses), the published bundle, the catalog of
+  `/mcp` (and `/mcp/member`, stateless, JSON responses, request cancellation propagated, CORS with `WWW-Authenticate` exposed), the MCP server card at `/.well-known/mcp.json`, the SVG icon at `/icon.svg`, the published bundle, the catalog of
   the KRCG stack at `/` and `/llms.txt`, and the status page at `/status`,
   refreshed as "Data refresh" says, keeping current the file given
   with `-bundle`. With `-github-app` (the App's client ID) and `-github-key`

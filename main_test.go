@@ -1725,3 +1725,153 @@ func TestQueryGuide(t *testing.T) {
 		})
 	}
 }
+
+func TestMCPSurface(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	raw, err := os.ReadFile(testBundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundlePath := filepath.Join(dir, "bundle.json.gz")
+	if err := os.WriteFile(bundlePath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := newRefresher(ctx, bundle.Upstream{}, bundlePath, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosted := httptest.NewServer(r.handler())
+	defer hosted.Close()
+
+	// /icon.svg and /.well-known/mcp.json without Archon configured.
+	iconResp, err := http.Get(hosted.URL + "/icon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	iconBody, _ := io.ReadAll(iconResp.Body)
+	iconResp.Body.Close()
+	if iconResp.StatusCode != http.StatusOK ||
+		!strings.HasPrefix(iconResp.Header.Get("Content-Type"), "image/svg+xml") ||
+		iconResp.Header.Get("Cache-Control") != "public, max-age=86400" ||
+		!strings.Contains(string(iconBody), "<svg") {
+		t.Fatalf("unexpected /icon.svg: status=%d ct=%q cc=%q", iconResp.StatusCode, iconResp.Header.Get("Content-Type"), iconResp.Header.Get("Cache-Control"))
+	}
+	cardResp, err := http.Get(hosted.URL + "/.well-known/mcp.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var card map[string]any
+	json.NewDecoder(cardResp.Body).Decode(&card)
+	cardResp.Body.Close()
+	if authMap, _ := card["authentication"].(map[string]any); authMap["memberUrl"] != nil {
+		t.Errorf("expected no memberUrl without Archon, got %v", authMap)
+	}
+
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "surface-test"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: hosted.URL + "/mcp"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+
+	initRes := cs.InitializeResult()
+	if initRes.ServerInfo == nil || initRes.ServerInfo.Title != "Primogen" || initRes.ServerInfo.Description == "" ||
+		initRes.ServerInfo.WebsiteURL != "https://mcp.krcg.org" || len(initRes.ServerInfo.Icons) != 1 ||
+		initRes.ServerInfo.Icons[0].Source != "https://mcp.krcg.org/icon.svg" {
+		t.Fatalf("unexpected ServerInfo: %+v", initRes.ServerInfo)
+	}
+	if initRes.Capabilities == nil || initRes.Capabilities.Logging != nil ||
+		initRes.Capabilities.Tools == nil || initRes.Capabilities.Tools.ListChanged ||
+		initRes.Capabilities.Prompts == nil || initRes.Capabilities.Prompts.ListChanged {
+		t.Fatalf("unexpected Capabilities: %+v", initRes.Capabilities)
+	}
+	firstPara, _, _ := strings.Cut(initRes.Instructions, "\n\n")
+	if len(firstPara) >= 512 || !strings.Contains(firstPara, "vtes_card_stats") || !strings.Contains(firstPara, "Public tools need no sign-in.") {
+		t.Fatalf("instructions opening (%d chars): %q", len(firstPara), firstPara)
+	}
+
+	// Prompts: rules, deck, meta.
+	prompts, err := cs.ListPrompts(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prompts.Prompts) != 3 {
+		t.Fatalf("got %d prompts, want 3", len(prompts.Prompts))
+	}
+	for _, tc := range []struct {
+		name string
+		args map[string]string
+		want string
+	}{
+		{"rules", map[string]string{"question": "Can I Freak Drive after Kiss of Ra?"}, "vtes_rules_case"},
+		{"deck", map[string]string{"deck": "12494", "goal": "tighter defense"}, "vtes_deck"},
+		{"meta", map[string]string{"scope": "Europe"}, "vtes_meta"},
+	} {
+		got, err := cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: tc.name, Arguments: tc.args})
+		if err != nil || len(got.Messages) == 0 {
+			t.Fatalf("GetPrompt(%q): err=%v res=%+v", tc.name, err, got)
+		}
+		txt := got.Messages[0].Content.(*mcp.TextContent).Text
+		if !strings.Contains(txt, tc.want) {
+			t.Errorf("GetPrompt(%q) missing %q in %q", tc.name, tc.want, txt)
+		}
+	}
+
+	// Tool annotations and descriptions.
+	toolList, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readCount := 0
+	for _, tl := range toolList.Tools {
+		if tl.Annotations == nil || tl.Annotations.DestructiveHint == nil || *tl.Annotations.DestructiveHint {
+			t.Errorf("tool %s missing DestructiveHint=false: %+v", tl.Name, tl.Annotations)
+		}
+		if tl.Name != "vtes_feedback" {
+			readCount++
+			if !tl.Annotations.ReadOnlyHint {
+				t.Errorf("read tool %s missing ReadOnlyHint=true", tl.Name)
+			}
+		}
+		if tl.Name == "vtes_events" {
+			iPublic := strings.Index(tl.Description, "Without sign-in")
+			iMember := strings.Index(tl.Description, "With VEKN Archon sign-in")
+			if iPublic < 0 || iMember < 0 || iPublic > iMember {
+				t.Errorf("vtes_events description should present unauthenticated capabilities first: %q", tl.Description)
+			}
+		}
+	}
+	if readCount != 10 {
+		t.Errorf("got %d read tools, want 10", readCount)
+	}
+
+	// vtes_deck guide text and draft omission of deck-analysis.md.
+	callText := func(name string, args map[string]any) string {
+		t.Helper()
+		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("%s(%v) failed: err=%v res=%+v", name, args, err, res)
+		}
+		return res.Content[0].(*mcp.TextContent).Text
+	}
+	fullDeck := callText("vtes_deck", map[string]any{"deck": "12494"})
+	if strings.Contains(fullDeck, "Primogen does not serve theory.md") ||
+		!strings.Contains(fullDeck, `vtes_guide (topic: "theory" or "modules")`) ||
+		!strings.Contains(fullDeck, "# Procedure: a deck analysis") ||
+		!strings.Contains(fullDeck, "# Procedure: advice on a deck or an idea") {
+		t.Errorf("unexpected vtes_deck full output contract")
+	}
+	draftDeck := callText("vtes_deck", map[string]any{"deck": "4x Freak Drive\n2x The Kiss of Ra", "draft": true})
+	if strings.Contains(draftDeck, "# Procedure: a deck analysis") ||
+		!strings.Contains(draftDeck, "# Procedure: advice on a deck or an idea") {
+		t.Errorf("vtes_deck draft should omit deck-analysis.md and keep deck-advice.md")
+	}
+
+	// vtes_card_stats includes card-comparison.md before deck-advice.md.
+	statsText := callText("vtes_card_stats", map[string]any{"card": "Freak Drive"})
+	iComp := strings.Index(statsText, "# Procedure: comparing or evaluating cards")
+	iAdv := strings.Index(statsText, "# Procedure: advice on a deck or an idea")
+	if iComp < 0 || iAdv < 0 || iComp > iAdv {
+		t.Errorf("vtes_card_stats should include card-comparison.md before deck-advice.md (comp=%d adv=%d)", iComp, iAdv)
+	}
+}

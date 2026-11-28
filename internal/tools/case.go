@@ -78,7 +78,7 @@ func addCase(s *mcp.Server, l *Live) {
 			"together, else the rules directors' posts naming them together, the governing sections of the rulebook and the advanced rules, " +
 			"what no source covers, and how to answer.",
 		InputSchema: caseSchema,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in caseInput) (*mcp.CallToolResult, any, error) {
 		if strings.TrimSpace(in.Question) == "" || len(in.Cards) > maxNames || slices.ContainsFunc(in.Cards, func(n string) bool { return bundle.Fold(n) == "" }) {
 			return nil, nil, fmt.Errorf(`give the question and at most %d non-empty card names, e.g. {"question": "Can I play Freak Drive after The Kiss of Ra?", "cards": ["Freak Drive", "The Kiss of Ra"]}`, maxNames)
