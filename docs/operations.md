@@ -65,8 +65,7 @@ The server refreshes itself; there is no cron job and no operator.
 - A local install downloads the published bundle on first run and again when
   a newer one exists, checked at most daily, and the archive's bulk file the
   same way, from `usenet.krcg.org`, the first time a tool needs it
-  (`vtes_rulings_archive`, or `vtes_rules_case` given a single card or two
-  cards no ruling names together). Loading it takes about 5 seconds (measured on a local
+  (`vtes_rulings_archive`, or `vtes_rules_case` given any card). Loading it takes about 5 seconds (measured on a local
   `primogen query`, against a tenth of a second for a call that needs no
   archive); `primogen stdio` loads it once. Offline, it serves what it has
   and says how old it is.

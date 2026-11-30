@@ -256,7 +256,7 @@ func addArchive(s *mcp.Server, l *Live) {
 		Description: "Never state a ruling from memory: quote what settles it. " +
 			"Full-text search of the VTES rulings archive (usenet.krcg.org: newsgroup from 1994, V:EKN forum, BoardGameGeek) for points no ruling settles. " +
 			"Returns posts with author, date, sitting-director standing and link; directors' replies also match their thread title and answered question " +
-			"(vtes_rules_case already includes cited and pair posts).",
+			"(vtes_rules_case already includes cited posts and top uncited rules directors' posts).",
 		InputSchema: &jsonschema.Schema{
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{

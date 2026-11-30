@@ -45,18 +45,20 @@ type casePack struct {
 	detail   bool
 	// posts holds the rulings whose original posts the pack may quote, best first.
 	posts []*bundle.Ruling
-	// directorPosts are the rules directors' posts on the pairs searched(),
-	// best first, within their caps; pairPosts counts them all by pair;
-	// archiveErr says why the archive was not searched.
+	// directorPosts are the rules directors' posts on these cards, best first
+	// (pair posts before single-card posts), within their caps; pairPosts and
+	// singlePosts count them all; archiveErr says why the archive was not searched.
 	directorPosts []directorPost
 	pairPosts     map[[2]*bundle.Card]int
+	singlePosts   map[*bundle.Card]int
 	archiveErr    error
 }
 
 type directorPost struct {
-	post  bundle.Post
-	pairs [][2]*bundle.Card // the pairs it names
-	asked bool              // named only by the question it answers, quoted first
+	post   bundle.Post
+	pairs  [][2]*bundle.Card // the pairs it names (or {c, c} for a card asked alone)
+	single []*bundle.Card    // on multi-card queries, the card(s) it names when it matches no pair
+	asked  bool              // named only by the question it answers, quoted first
 	// before says where the question comes from when the reply quotes none
 	before string
 }
@@ -64,7 +66,8 @@ type directorPost struct {
 // cards answers the question's cards a post names, in the question's order.
 func (dp directorPost) cards(all []*bundle.Card) []*bundle.Card {
 	return slices.DeleteFunc(slices.Clone(all), func(c *bundle.Card) bool {
-		return !slices.ContainsFunc(dp.pairs, func(pair [2]*bundle.Card) bool { return pair[0] == c || pair[1] == c })
+		return !slices.ContainsFunc(dp.pairs, func(pair [2]*bundle.Card) bool { return pair[0] == c || pair[1] == c }) &&
+			!slices.Contains(dp.single, c)
 	})
 }
 
@@ -75,7 +78,7 @@ func addCase(s *mcp.Server, l *Live) {
 		Description: "Call first for any Vampire: The Eternal Struggle (VTES) rules question: never answer one from memory. " +
 			"Give the question and the cards involved; returns in one call the evidence that settles it: each card's official text and " +
 			"a breakdown of its effects, timing and limits, every ruling with the rules director's original post, the rulings naming these cards " +
-			"together, else the rules directors' posts naming them together, the governing sections of the rulebook and the advanced rules, " +
+			"together, the rules directors' uncited posts on them, the governing sections of the rulebook and the advanced rules, " +
 			"what no source covers, and how to answer.",
 		InputSchema: caseSchema,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
@@ -84,7 +87,7 @@ func addCase(s *mcp.Server, l *Live) {
 			return nil, nil, fmt.Errorf(`give the question and at most %d non-empty card names, e.g. {"question": "Can I play Freak Drive after The Kiss of Ra?", "cards": ["Freak Drive", "The Kiss of Ra"]}`, maxNames)
 		}
 		p := newCasePack(l.p.Load(), in)
-		if len(p.searched()) > 0 {
+		if len(p.cards) > 0 {
 			if as, err := l.archiveFor(ctx); err != nil {
 				p.archiveErr = err
 			} else {
@@ -363,11 +366,12 @@ func (p *casePack) searched() [][2]*bundle.Card {
 	return p.apart()
 }
 
-// chooseDirectorPosts picks the posts by the rules director then sitting whose
-// own words, or else the question they answer, name both cards of a pair
-// searched within a few sentences (a compilation names them apart). Closeness
-// is to the question it answers and its own words around the names: a long
-// post would otherwise hold every word.
+// chooseDirectorPosts picks uncited posts by the rules director then sitting:
+// first those whose own words or answered question name both cards of a pair
+// searched within a few sentences, then (on multi-card queries) question-relevant
+// single-card posts interleaved across the cards by closeness outside the card's
+// own name. Closeness is to the question it answers and its own words around the
+// names: a long post would otherwise hold every word.
 func (p *casePack) chooseDirectorPosts(as *archiveSearch) {
 	perThread, most := 4, 8
 	if p.detail {
@@ -376,11 +380,15 @@ func (p *casePack) chooseDirectorPosts(as *archiveSearch) {
 	spelled := map[*bundle.Card][]string{}
 	naming := map[*bundle.Card]map[int]named{}
 	pairsOf := map[int][][2]*bundle.Card{}
+	singleOf := map[int][]*bundle.Card{}
 	byOwn := map[int]bool{}
 	p.pairPosts = map[[2]*bundle.Card]int{}
+	p.singlePosts = map[*bundle.Card]int{}
 	// a post a card's ruling cites is quoted there already
 	cited := map[string]bool{}
 	for _, c := range p.cards {
+		spelled[c] = spellings(c)
+		naming[c] = as.naming(spelled[c])
 		for _, r := range c.Rulings {
 			for _, ref := range r.References {
 				cited[ref.Archive] = true
@@ -394,12 +402,6 @@ func (p *casePack) chooseDirectorPosts(as *archiveSearch) {
 		return cited[fmt.Sprintf("%sm%d", at, m.i)] || id != "" && cited[at+id]
 	}
 	for _, pair := range p.searched() {
-		for _, c := range pair {
-			if naming[c] == nil {
-				spelled[c] = spellings(c)
-				naming[c] = as.naming(spelled[c])
-			}
-		}
 		together := func(x, y string) bool {
 			return x != "" && y != "" && closeTogether(x, spelled[pair[0]], spelled[pair[1]])
 		}
@@ -413,6 +415,18 @@ func (p *casePack) chooseDirectorPosts(as *archiveSearch) {
 				pairsOf[k] = append(pairsOf[k], pair)
 				p.pairPosts[pair]++
 				byOwn[k] = byOwn[k] || own
+			}
+		}
+	}
+	if len(p.cards) > 1 {
+		for _, c := range p.cards {
+			for k, a := range naming[c] {
+				if isCited(k) || len(pairsOf[k]) > 0 {
+					continue
+				}
+				singleOf[k] = append(singleOf[k], c)
+				p.singlePosts[c]++
+				byOwn[k] = byOwn[k] || a.own != ""
 			}
 		}
 	}
@@ -433,10 +447,66 @@ func (p *casePack) chooseDirectorPosts(as *archiveSearch) {
 			}
 		}
 	}
+	for k, cards := range singleOf {
+		var needles []string
+		nameTerms := map[string]bool{}
+		for _, c := range cards {
+			for _, s := range spelled[c] {
+				needles = append(needles, s)
+				for _, t := range terms(s) {
+					nameTerms[t] = true
+				}
+			}
+		}
+		q := questionOf(as.msgs[k].thread, as.msgs[k].i)
+		seen := map[string]bool{}
+		for _, t := range terms(around(q, needles, 1000) + "\n" + around(ownLines(msg(k).Body), needles, 1000)) {
+			if !seen[t] && !nameTerms[t] {
+				seen[t] = true
+				score[k] += p.q[t]
+			}
+		}
+	}
 	order := slices.Sorted(maps.Keys(pairsOf))
 	slices.SortStableFunc(order, func(a, b int) int {
 		return cmp.Or(cmp.Compare(score[b], score[a]), strings.Compare(msg(b).Date, msg(a).Date))
 	})
+	if len(singleOf) > 0 {
+		byCard := make([][]int, len(p.cards))
+		for i, c := range p.cards {
+			var ks []int
+			for k, cards := range singleOf {
+				if score[k] > 0 && slices.Contains(cards, c) {
+					ks = append(ks, k)
+				}
+			}
+			slices.SortStableFunc(ks, func(a, b int) int {
+				return cmp.Or(cmp.Compare(score[b], score[a]), strings.Compare(msg(b).Date, msg(a).Date), cmp.Compare(a, b))
+			})
+			byCard[i] = ks
+		}
+		added := map[int]bool{}
+		for round := 0; ; round++ {
+			var tier []int
+			for _, ks := range byCard {
+				if round < len(ks) {
+					tier = append(tier, ks[round])
+				}
+			}
+			if len(tier) == 0 {
+				break
+			}
+			slices.SortStableFunc(tier, func(a, b int) int {
+				return cmp.Or(cmp.Compare(score[b], score[a]), strings.Compare(msg(b).Date, msg(a).Date), cmp.Compare(a, b))
+			})
+			for _, k := range tier {
+				if !added[k] {
+					added[k] = true
+					order = append(order, k)
+				}
+			}
+		}
+	}
 	inThread := map[*bundle.Thread]int{}
 	for _, k := range order {
 		m := as.msgs[k]
@@ -450,7 +520,7 @@ func (p *casePack) chooseDirectorPosts(as *archiveSearch) {
 		dp := directorPost{post: bundle.Post{
 			Link:   fmt.Sprintf("https://usenet.krcg.org/t/%s/#m%d", m.thread.ID, m.i),
 			Thread: m.thread.Title, Author: msg(k).Author, Date: msg(k).Date, Body: msg(k).Body,
-		}, pairs: pairsOf[k], asked: !byOwn[k]}
+		}, pairs: pairsOf[k], single: singleOf[k], asked: !byOwn[k]}
 		if dp.asked || quotesNone(m.thread, m.i) {
 			var needles []string
 			for _, c := range dp.cards(p.cards) {
@@ -554,8 +624,9 @@ func (p *casePack) write() string {
 		}
 	}
 	const directorsHead = "# The rules directors' posts on these cards\n\n" +
-		"For a card asked about alone, the posts by the rules director then sitting naming it; for two cards that no ruling names together, " +
-		"those naming both within a few sentences. A reply that names them only in the question it answers comes after that question, quoted: " +
+		"For a card asked about alone, the posts by the rules director then sitting naming it; for several cards, " +
+		"first those naming two cards that no ruling names together within a few sentences, then question-relevant posts naming one of them. " +
+		"A reply that names them only in the question it answers comes after that question, quoted: " +
 		"the lines it quotes, kept in the order written, or else the post before it in its thread, named in its heading, which it may not be answering. The closest to the question first. Such a post settles what it covers as the cards and rules stood at its date " +
 		"(each card's history of changes says what changed since). Quote it with its link and its author's standing.\n\n"
 	var directors []string
@@ -663,14 +734,18 @@ func (p *casePack) write() string {
 	keepDirectors := func(within int) int {
 		used := 0
 		for i, s := range directors {
+			if keptDirectors[i] {
+				continue
+			}
 			need := len(s)
 			if len(keptDirectors) == 0 {
 				need += len(directorsHead)
 			}
-			if !keptDirectors[i] && used+need <= within {
-				keptDirectors[i] = true
-				used += need
+			if used+need > within {
+				break
 			}
+			keptDirectors[i] = true
+			used += need
 		}
 		return used
 	}
@@ -935,9 +1010,46 @@ func (p *casePack) writeAbsent(out *strings.Builder, shown map[int]bool) {
 	if others {
 		lines = append(lines, "vtes_rulings_archive, with both names and directors only, gives the rules directors' posts left out here.")
 	}
-	if p.archiveErr != nil && len(apart) > 0 {
-		lines = append(lines, fmt.Sprintf("The rulings archive was not searched for a rules director's post naming two of these cards (%s): "+
-			"vtes_rulings_archive, with both names and directors only, searches it.", strings.Join(strings.Fields(p.archiveErr.Error()), " ")))
+	if len(p.cards) > 1 {
+		if p.archiveErr != nil {
+			lines = append(lines, fmt.Sprintf("The rulings archive was not searched for rules directors' posts on these cards (%s): "+
+				"vtes_rulings_archive, with their names and directors only, searches it.", strings.Join(strings.Fields(p.archiveErr.Error()), " ")))
+		} else {
+			singleTotal, singleOthers := 0, false
+			for _, c := range p.cards {
+				found := p.singlePosts[c]
+				if found == 0 {
+					continue
+				}
+				singleTotal += found
+				in := 0
+				for i, dp := range p.directorPosts {
+					if shown[i] && slices.Contains(dp.single, c) {
+						in++
+					}
+				}
+				switch {
+				case found == 1 && in == 1:
+					lines = append(lines, fmt.Sprintf("1 uncited single-card post by the rules director then sitting names %s or answers a question naming it: above.", c.Name))
+				case found == 1:
+					lines = append(lines, fmt.Sprintf("1 uncited single-card post by the rules director then sitting names %s or answers a question naming it, left out here.", c.Name))
+					singleOthers = true
+				case found == in:
+					lines = append(lines, fmt.Sprintf("%d uncited single-card posts by the rules director then sitting name %s or answer a question naming it: all above.", found, c.Name))
+				case in == 0:
+					lines = append(lines, fmt.Sprintf("%d uncited single-card posts by the rules director then sitting name %s or answer a question naming it, left out here.", found, c.Name))
+					singleOthers = true
+				default:
+					lines = append(lines, fmt.Sprintf("%d uncited single-card posts by the rules director then sitting name %s or answer a question naming it, %d of them above.", found, c.Name, in))
+					singleOthers = true
+				}
+			}
+			if singleTotal == 0 {
+				lines = append(lines, "No uncited single-card post by the rules director then sitting names any of these cards (vtes_rulings_archive searches wider).")
+			} else if singleOthers {
+				lines = append(lines, "vtes_rulings_archive, with a card's name and directors only, gives the single-card rules directors' posts left out here.")
+			}
+		}
 	}
 	if len(lines) == 0 {
 		return

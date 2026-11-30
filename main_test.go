@@ -971,9 +971,9 @@ func TestQueryRules(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", "")
 	for _, tc := range []struct {
-		args      []string // after query -bundle
-		want, not []string
-		max       int // the result's bound, in characters
+		args             []string // after query -bundle
+		want, not, order []string
+		max              int // the result's bound, in characters
 	}{
 		{args: []string{"case", "Can I play a Freak Drive after I played superior kiss of ra?"}, want: []string{
 			"Found in the question: Freak Drive; The Kiss of Ra.",
@@ -1005,7 +1005,7 @@ func TestQueryRules(t *testing.T) {
 			"- Limits: Unique location. / Cannot be used during an action.",
 		}, not: []string{"- Timing:"}},
 		// curated rulings on Foreshadowing Destruction cite vekn-78044/#97541 and #97574 (excluded from uncited posts);
-		// remaining uncited rules director posts naming both cards are fetched from the archive
+		// remaining uncited rules director posts naming both cards are fetched from the archive ahead of single-card posts
 		{args: []string{"case", "If you use Foreshadowing Destruction and your prey is over ten, can you add a Conditioning ?"}, want: []string{
 			"[PIB 20110817] [RTR 20191031] [ANK 20191024] [ANK 20191025-2]",
 			"Original post: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-24, \"About bleed modifiers\", https://usenet.krcg.org/t/vekn-78044/#97541",
@@ -1014,7 +1014,19 @@ func TestQueryRules(t *testing.T) {
 			"Post naming Foreshadowing Destruction and Conditioning: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-23, \"About bleed modifiers\", https://usenet.krcg.org/t/vekn-78044/#m0\n",
 			"Reply to a question it quotes naming Foreshadowing Destruction and Conditioning: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-25, \"About bleed modifiers\", https://usenet.krcg.org/t/vekn-78044/#m12\n| > ",
 			"- No ruling names Foreshadowing Destruction and Conditioning together. 4 posts by the rules director then sitting name them within a few sentences or answer a question that does: all above.\n",
+			"uncited single-card posts by the rules director then sitting name Conditioning or answer a question naming it",
+		}, order: []string{
+			"Reply to a question it quotes naming Foreshadowing Destruction and Conditioning: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-25",
+			"Post naming Foreshadowing Destruction and Conditioning: Vincent Ripoll (Ankha), the sitting rules director, 2019-10-23",
+			"naming Conditioning:",
 		}, not: []string{"https://usenet.krcg.org/t/vekn-78044/#m3\n", "https://usenet.krcg.org/t/vekn-78044/#m13\n"}},
+		// multi-card query retrieves question-relevant uncited single-card sitting-director posts within budget (product.md, vtes_rules_case)
+		{args: []string{"case", "Can I play Pocket Out of Time before combat if I use Form of Mist and Shadow Boxing?", "Pocket Out of Time", "Form of Mist", "Shadow Boxing"}, want: []string{
+			"# The rules directors' posts on these cards",
+			"Post naming Pocket Out of Time: Pascal Bertrand, the sitting rules director, 2011-12-02, \"Rules Team Rulings 02-DEC-11\", https://usenet.krcg.org/t/vekn-16769/#m0\n",
+			"1 uncited single-card post by the rules director then sitting names Pocket Out of Time or answers a question naming it: above.",
+			"uncited single-card posts by the rules director then sitting name Form of Mist or answer a question naming it",
+		}, max: 40000},
 		// Political Flux's curated ruling cites both LSJ threads, so no uncited director posts remain
 		{args: []string{"case", "Political Flux is in play and a vote ousts two Methuselahs at once: who gains the pool?"}, want: []string{
 			"In case of simultaneous ousts, all beneficiaries get the alternate amount. [LSJ 20100116] [LSJ 20010612]",
@@ -1085,6 +1097,18 @@ func TestQueryRules(t *testing.T) {
 				if strings.Contains(out, n) {
 					t.Errorf("unexpected %q", n)
 				}
+			}
+			prev := -1
+			for _, o := range tc.order {
+				i := strings.Index(out, o)
+				if i < 0 {
+					t.Errorf("missing ordered %q in:\n%s", o, out)
+					break
+				}
+				if i < prev {
+					t.Errorf("%q appeared before previous ordered item", o)
+				}
+				prev = i
 			}
 			if tc.max > 0 && len(out) > tc.max {
 				t.Errorf("%d characters, over %d", len(out), tc.max)

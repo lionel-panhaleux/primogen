@@ -15,7 +15,7 @@ Archon decklists, and full-field meta.
 ## Tools
 
 - `vtes_cards`: a card's official text, history and rulings.
-- `vtes_rules_case`: the evidence for a rules question in one call: the cards, their rulings with the original posts, the rules directors' posts naming the cards together where no ruling does, the governing rules sections, what no source covers.
+- `vtes_rules_case`: the evidence for a rules question in one call: the cards, their rulings with the original posts, the rules directors' uncited posts on them, the governing rules sections, what no source covers.
 - `vtes_rules_search`, `vtes_rules_read`: the rulebook, the advanced rules, the tournament rules and the judges' guide, searched by keyword or read by section.
 - `vtes_rulings_archive`: full-text search of the rulings archive, each post's author marked when they were the sitting rules director.
 - `vtes_deck`: a decklist (as text, a TWDA id, a link from VDB, VTES Decks or Amaranth, or, with Archon login, a published Archon deck uid or tournament) validated and read: the crypt, which crypt cards have what each card requires and at which level, the library by type with every card's text and by module with each module's density, copies per hand and chance of an opening hand holding one, the odds that the cards a plan needs meet in a hand, its answers to the field's combat defenses, the costs, its budgets, blood and pool sources, concentration and staples beside its reference decks, its track record among winning decks, the nearest archetypes and tournament decks; or a deck idea's cards, a count optional, its sizes not checked.
