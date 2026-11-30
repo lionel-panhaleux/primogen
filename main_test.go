@@ -980,6 +980,7 @@ func TestQueryRules(t *testing.T) {
 			"## Freak Drive", "## The Kiss of Ra",
 			"Breakdown (computed from the text above, which governs):\n- Type: Action Modifier",
 			"- Superior [FOR]: Only usable if the action was blocked. Unlock this vampire.",
+			"- Limits: Only usable after action resolution. / Only usable if the action was successful. / Only usable if the action was blocked.",
 			// a ruling's original post, its author the sitting rules director then
 			"Original post: L. Scott Johnson, the sitting rules director, 1998-10-28",
 			"# The rules sections",
@@ -987,7 +988,22 @@ func TestQueryRules(t *testing.T) {
 			"- No ruling names Freak Drive and The Kiss of Ra together.\n- No post by the rules director then sitting names two of these cards within a few sentences either",
 			"# Procedure: a rules answer",
 			"rules of archon-vibe 4bb83ba",
+		}, not: []string{"- Timing:"}},
+		// permissive "Usable ..." timing stays outside Limits (product.md, vtes_rules_case)
+		{args: []string{"case", "Can I play Pocket Out of Time before combat?", "Pocket Out of Time"}, want: []string{
+			"## Pocket Out of Time",
+			"- Timing: Usable after combat.",
+		}, not: []string{"- Limits:"}},
+		// "non-unique" is not a Unique limit, and "Cannot be used ..." stays under Limits
+		{args: []string{"case", "When can I equip with Pier 13?", "Pier 13, Port of Baltimore"}, want: []string{
+			"## Pier 13, Port of Baltimore",
+			"- Timing: During your influence phase, this minion may equip with a non-location, non-unique equipment card from your hand (requirements and cost apply as normal).",
+			"- Limits: Unique.",
 		}},
+		{args: []string{"case", "Can I use Heidelberg Castle during an action?", "Heidelberg Castle, Germany"}, want: []string{
+			"## Heidelberg Castle, Germany",
+			"- Limits: Unique location. / Cannot be used during an action.",
+		}, not: []string{"- Timing:"}},
 		// curated rulings on Foreshadowing Destruction cite vekn-78044/#97541 and #97574 (excluded from uncited posts);
 		// remaining uncited rules director posts naming both cards are fetched from the archive
 		{args: []string{"case", "If you use Foreshadowing Destruction and your prey is over ten, can you add a Conditioning ?"}, want: []string{

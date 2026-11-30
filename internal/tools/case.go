@@ -74,7 +74,7 @@ func addCase(s *mcp.Server, l *Live) {
 		Title: "VTES rules question",
 		Description: "Call first for any Vampire: The Eternal Struggle (VTES) rules question: never answer one from memory. " +
 			"Give the question and the cards involved; returns in one call the evidence that settles it: each card's official text and " +
-			"a breakdown of its effects and timing, every ruling with the rules director's original post, the rulings naming these cards " +
+			"a breakdown of its effects, timing and limits, every ruling with the rules director's original post, the rulings naming these cards " +
 			"together, else the rules directors' posts naming them together, the governing sections of the rulebook and the advanced rules, " +
 			"what no source covers, and how to answer.",
 		InputSchema: caseSchema,
@@ -998,18 +998,17 @@ func (p *casePack) namedTogether(a, b *bundle.Card) bool {
 var (
 	reNumberPrefix = regexp.MustCompile(`^\d+(?:\.\d+)*[a-z]?\.?\s+`)
 	reDisciplines  = regexp.MustCompile(`^((?:\[[a-zA-Z]+\]\s*)+)(.*)$`)
-	reTiming       = regexp.MustCompile(`(?i)\b(only usable|usable|only one|once each|do not replace|cannot be played|as the action is announced|before range|after (?:combat|resolution|action resolution|blocks? (?:are|is) declined)|during (?:an?|your|the|each)|out-of-turn|reaction|unique|limited)\b`)
+	reLimits       = regexp.MustCompile(`(?i)(?:^|[^-\w])unique\b|\b((?:only|not) usable|only one|once each|do not replace|(?:are|is) not replaced|cannot (?:both )?be played|cannot be used|cannot play|limited)\b`)
+	reTiming       = regexp.MustCompile(`(?i)\b(usable|as the action is announced|before range|after (?:combat|resolution|action resolution|blocks? (?:are|is) declined)|during (?:an?|your|the|each)|out-of-turn|reaction)\b`)
 	reSentence     = regexp.MustCompile(`[^.]+[.)]*`)
 )
 
-// breakdown reads a library card's text into its effects by level and the
-// sentences limiting when it is played.
 func breakdown(c *bundle.Card) []string {
 	if c.IsCrypt() {
 		return nil
 	}
 	var lines []string
-	var timing []string
+	var timing, limits []string
 	for line := range strings.Lines(c.Text) {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -1030,14 +1029,26 @@ func breakdown(c *bundle.Card) []string {
 		}
 		for _, s := range reSentence.FindAllString(line, -1) {
 			s = strings.TrimSpace(reDisciplines.ReplaceAllString(strings.TrimSpace(s), "$2"))
-			if reTiming.MatchString(s) && !slices.Contains(timing, s) {
-				timing = append(timing, s)
+			// Check limits before timing so "Only usable ..." and "Not usable ..." are not classified as permissive timing.
+			switch {
+			case reLimits.MatchString(s):
+				if !slices.Contains(limits, s) {
+					limits = append(limits, s)
+				}
+			case reTiming.MatchString(s):
+				if !slices.Contains(timing, s) {
+					timing = append(timing, s)
+				}
 			}
 		}
 	}
 	if len(timing) > 0 {
-		lines = append(lines, "Timing and limits: "+strings.Join(timing, " / "))
-	} else {
+		lines = append(lines, "Timing: "+strings.Join(timing, " / "))
+	}
+	if len(limits) > 0 {
+		lines = append(lines, "Limits: "+strings.Join(limits, " / "))
+	}
+	if len(timing) == 0 && len(limits) == 0 {
 		lines = append(lines, "Timing and limits: the text states none; the card type's rules apply.")
 	}
 	return slices.Concat([]string{"Type: " + strings.Join(c.Types, " / ")}, lines)
